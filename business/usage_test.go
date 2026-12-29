@@ -23,7 +23,7 @@ func TestEpisodeKeepsTheUsageOfEveryStepSummedOverItsSections(t *testing.T) {
 	speech := Usage{{UsageSpeech, UnitInputTokens, 10}, {UsageSpeech, UnitAudioTokens, 100}}
 	episodes, _, repository, profile := producing(lengthTTS{usage: speech}, "1", "2", "3")
 	profile.Subscriptions = []Subscription{{Repository: oneItem{usage: Usage{{UsageCrawl, UnitPages, 2}}}}}
-	episodes.writer = &fakeWriter{script: Script{Title: "T", Sections: []Section{{Heading: "a", Body: "1"}, {Heading: "b", Body: "2"}, {Heading: "c", Body: "3"}}},
+	episodes.writers["default"] = &fakeWriter{script: Script{Title: "T", Sections: []Section{{Heading: "a", Body: "1"}, {Heading: "b", Body: "2"}, {Heading: "c", Body: "3"}}},
 		usage: Usage{{UsageScript, UnitInputTokens, 500}, {UsageScript, UnitOutputTokens, 80}}}
 
 	_, err := episodes.Create(User{ID: "alex"}, profile)
@@ -52,7 +52,7 @@ func TestFailedEpisodeKeepsWhatWasConsumedUpToTheFailure(t *testing.T) {
 
 func TestScriptThatFailsStillContributesItsUsage(t *testing.T) {
 	episodes, _, repository, profile := producing(lengthTTS{}, "1")
-	episodes.writer = &fakeWriter{err: errors.New("model unavailable"), usage: Usage{{UsageScript, UnitInputTokens, 7}}}
+	episodes.writers["default"] = &fakeWriter{err: errors.New("model unavailable"), usage: Usage{{UsageScript, UnitInputTokens, 7}}}
 
 	_, err := episodes.Create(User{ID: "alex"}, profile)
 

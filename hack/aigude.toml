@@ -11,8 +11,9 @@
 # A key that is not listed here is an error, so typos do not go unnoticed.
 # Changes need a restart.
 #
-# API keys are NOT settings. GEMINI_API_KEY and FIRECRAWL_API_KEY come from
-# the environment only; putting them in this file makes the service refuse to
+# API keys are NOT settings. GEMINI_API_KEY for speech, FIRECRAWL_API_KEY for
+# the hosted Firecrawl and every api_key_env a Provider names come from the
+# environment only; putting them in this file makes the service refuse to
 # start. FIRECRAWL_API_KEY is required for the hosted Firecrawl only, see
 # firecrawl_url.
 
@@ -55,12 +56,24 @@ crawl_cache_ttl = "240h"
 # the key is then optional and only sent when set.
 firecrawl_url = "https://api.firecrawl.dev"
 
-# The Gemini model that writes the Script and the one that speaks it. A CastProfile
-# can name its own speaking model with tts_model in its User Config. The model
-# is not checked in advance: models come and go, and a name that does not exist
-# shows up as an error when the first Episode is produced.
-script_model = "gemini-flash-latest"
+# The Provider that writes the Scripts.
+default_provider = "gemini"
+
+# Providers are the configured ways of writing Scripts; see the [[providers]] at
+# the end of this file. Providers come from this file only, not from an
+# environment variable or a flag.
+
+# The Gemini model that speaks the Script. A CastProfile can name its own
+# speaking model with tts_model in its User Config. The model is not checked in
+# advance: models come and go, and a name that does not exist shows up as an
+# error when the first Episode is produced.
 tts_model = "gemini-3.8-flash-lite-tts"
+
+# Gemini service tier every speech request is sent in: "flex" (default, half
+# the Standard price and synchronous but best effort) or "standard". There is
+# no automatic fallback: a speech request that keeps failing in Flex fails the
+# Episode with its reason.
+tts_service_tier = "flex"
 
 # Longest the background work sleeps before it checks the wall clock again.
 scheduler_max_sleep = "1h"
@@ -72,3 +85,30 @@ section_pause = "1s"
 # audio (ready and failed ones, also those of a User whose file is missing), and its Content counts as
 # unused again. Checked at the start and once a day. "0s" keeps Episodes for ever.
 episode_retention = "720h"
+
+# Providers are the configured ways of writing Scripts. Each has an id, a kind
+# ("gemini" or "openai"), the name of the environment variable holding its API
+# key and the model that writes Scripts. Every key variable must be set when the
+# service starts.
+#
+# A Provider of kind "openai" writes to any endpoint that speaks OpenAI Chat
+# Completions. base_url is its address including the version path; headers are
+# optional extra headers sent with every request, where {session} expands to a
+# fresh random session id per Script request and {version} to the service
+# version. A Provider of kind "gemini" needs neither base_url nor headers.
+[[providers]]
+id = "gemini"
+kind = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-flash-latest"
+
+# OpenCode Go as an OpenAI-compatible Provider. Uncomment it and set
+# OPENCODE_API_KEY in the environment; set default_provider to "opencode" or
+# name it in a CastProfile to write Scripts through it.
+# [[providers]]
+# id = "opencode"
+# kind = "openai"
+# base_url = "https://opencode.ai/inference/go/v1"
+# api_key_env = "OPENCODE_API_KEY"
+# model = "glm-5.3"
+# headers = { x-opencode-session = "{session}", User-Agent = "aigude/{version}" }

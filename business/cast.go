@@ -110,27 +110,32 @@ var ErrNoNewContent = errors.New("no unused content in the window")
 
 // Episodes provides the central usecases for producing Episodes from the Subscriptions of a CastProfile.
 type Episodes struct {
-	writer     ScriptWriter
-	tts        TTS
-	encoder    AudioEncoder
-	repository EpisodeRepository
-	clock      Clock
-	location   *time.Location
-	voice      Voice
-	wordBudget int
-	charLimit  int
-	pause      time.Duration
+	// writers hold one ScriptWriter per Provider id; defaultProvider names the Provider that writes Scripts.
+	writers         map[string]ScriptWriter
+	defaultProvider string
+	tts             TTS
+	encoder         AudioEncoder
+	repository      EpisodeRepository
+	clock           Clock
+	location        *time.Location
+	voice           Voice
+	wordBudget      int
+	charLimit       int
+	pause           time.Duration
 }
 
-// NewEpisodes creates the usecases of producing Episodes. The writer writes the Script, tts speaks its Sections and
-// the encoder turns the joined speech into the audio file with the Chapters in it, which the repository keeps. The
-// clock tells today's date, taken in the location, for the prompt and the creation time of Episodes. The voice is the one a CastProfile without its own is spoken in, wordBudget the word budget handed to the
+// NewEpisodes creates the usecases of producing Episodes. writers holds one ScriptWriter per Provider id and
+// defaultProvider names the Provider that writes Scripts. tts speaks the Sections of a Script and the encoder turns
+// the joined speech into the audio file with the Chapters in it, which the repository keeps. The clock tells today's date, taken in the location, for the prompt and the creation time of Episodes. The
+// voice is the one a CastProfile without its own is spoken in, wordBudget the word budget handed to the
 // language model, contentCharLimit the number of characters of one Content item that go into the prompt, and
 // sectionPause the silence between two Sections.
-func NewEpisodes(writer ScriptWriter, tts TTS, encoder AudioEncoder, repository EpisodeRepository, clock Clock,
-	location *time.Location, voice Voice, wordBudget, contentCharLimit int, sectionPause time.Duration) *Episodes {
+func NewEpisodes(writers map[string]ScriptWriter, defaultProvider string, tts TTS, encoder AudioEncoder,
+	repository EpisodeRepository, clock Clock, location *time.Location, voice Voice, wordBudget, contentCharLimit int,
+	sectionPause time.Duration) *Episodes {
 	return &Episodes{
-		writer: writer, tts: tts, encoder: encoder, repository: repository, clock: clock, location: location,
+		writers: writers, defaultProvider: defaultProvider,
+		tts: tts, encoder: encoder, repository: repository, clock: clock, location: location,
 		voice: voice, wordBudget: wordBudget, charLimit: contentCharLimit, pause: sectionPause,
 	}
 }
@@ -253,7 +258,7 @@ func (e *Episodes) collect(userID string, profile CastProfile, now time.Time) ([
 	var failures []error
 	for position, subscription := range profile.Subscriptions {
 		slog.Info("Fetching content from repository", "profile", profile.ID, "since", since, "until", until)
-		fetched, fetchedUsage, err := retryTransient(e.clock, "fetching content", func() ([]Content, Usage, error) {
+		fetched, fetchedUsage, err := retryTransient(e.clock, "fetching content", defaultRetryWaits, func() ([]Content, Usage, error) {
 			return subscription.Repository.Content(since, until, opts)
 		})
 		usage = usage.Add(fetchedUsage)
@@ -303,10 +308,20 @@ func (e *Episodes) GenerateScript(profile CastProfile, contents []Content) (Scri
 		wordBudget = profile.WordBudget
 	}
 	system := renderSystemPrompt(systemPrompt, languageName(profile.Voice.Or(e.voice).Language), wordBudget, e.clock.Now().In(e.location))
-	slog.Debug("Asking the script writer", "systemLength", len(system), "styleLength", len(userPrompt))
-	script, usage, err := e.writer.WriteScript(system, userPrompt, contents)
+	provider := e.defaultProvider
+	if profile.Provider != "" {
+		provider = profile.Provider
+	}
+	writer := e.writers[provider]
+	if writer == nil {
+		return Script{}, nil, fmt.Errorf("failed to generate script: provider %q has no writer", provider)
+	}
+	slog.Debug("Asking the script writer", "provider", provider, "systemLength", len(system), "styleLength", len(userPrompt))
+	script, usage, err := retryTransient(e.clock, "writing the script", defaultRetryWaits, func() (Script, Usage, error) {
+		return writer.WriteScript(system, userPrompt, contents)
+	})
 	if err != nil {
-		return Script{}, usage, fmt.Errorf("failed to generate script: %w", err)
+		return Script{}, usage, fmt.Errorf("failed to generate script with provider %q: %w", provider, err)
 	}
 
 	script = dropUnknownSources(script, len(contents))

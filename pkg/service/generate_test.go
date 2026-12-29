@@ -27,13 +27,18 @@ func feedWith(title, link, description string) string {
 
 // generatingFile is a User Config file whose only CastProfile reads the given feed.
 func generatingFile(feedURL, extraProfileKeys string) string {
+	return namedGeneratingFile("Morning briefing", feedURL, extraProfileKeys)
+}
+
+// namedGeneratingFile is generatingFile with a display name of the CastProfile of the caller's choosing.
+func namedGeneratingFile(displayName, feedURL, extraProfileKeys string) string {
 	return fmt.Sprintf(`
 [user]
 id = "alex"
 display_name = "Alex"
 
 [cast_profiles.morning]
-display_name = "Morning briefing"
+display_name = %q
 max_lookback = "24h"
 %s
 
@@ -41,7 +46,7 @@ max_lookback = "24h"
 display_name = "News"
 kind = "rss"
 url = %q
-`, extraProfileKeys, feedURL)
+`, displayName, extraProfileKeys, feedURL)
 }
 
 // threeSections is a Script with an introduction, one topic and a closing.

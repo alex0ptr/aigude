@@ -31,3 +31,4 @@ pkg/web/static/fonts/
 # Test binaries and coverage
 *.test
 coverage.out
+CLAUDE.local.md

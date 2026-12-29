@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"testing"
 
+	"github.com/alex0ptr/aigude/business"
 	"github.com/alex0ptr/aigude/pkg/service"
 	"github.com/alex0ptr/aigude/pkg/service/servicetest"
 	"github.com/stretchr/testify/assert"
@@ -132,7 +133,7 @@ func TestServiceRefusesToStartWithAnInvalidUserConfigFile(t *testing.T) {
 	cfg := servicetest.Settings(t)
 	servicetest.WriteUserConfig(t, cfg, "broken.toml", alexFile+"colour = \"blue\"\n")
 
-	_, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
+	_, err := service.New(cfg, map[string]business.ScriptWriter{cfg.DefaultProvider: &servicetest.FakeScriptWriter{}}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "broken.toml:")
@@ -143,7 +144,7 @@ func TestServiceRefusesToStartWhenTheUsersFolderIsMissing(t *testing.T) {
 	cfg := servicetest.Settings(t)
 	cfg.UsersDir += "-missing"
 
-	_, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
+	_, err := service.New(cfg, map[string]business.ScriptWriter{cfg.DefaultProvider: &servicetest.FakeScriptWriter{}}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "users folder")

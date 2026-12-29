@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/alex0ptr/aigude/business"
 	"github.com/stretchr/testify/assert"
@@ -73,19 +76,110 @@ func TestSpeechFromResponseFailsWithoutAudio(t *testing.T) {
 
 func TestSynthesizeAsksTheModelOfTheVoice(t *testing.T) {
 	var path string
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	tts := ttsAgainst(t, genai.ServiceTierFlex, time.Minute, func(w http.ResponseWriter, r *http.Request) {
 		path = r.URL.Path
 		_ = json.NewEncoder(w).Encode(responseWith("audio/wav", wavOf([]byte{1, 0}, 24000)))
-	}))
-	defer server.Close()
-	client, err := genai.NewClient(context.Background(), &genai.ClientConfig{
-		APIKey: "key", Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{BaseURL: server.URL},
 	})
-	require.NoError(t, err)
-	tts := &GeminiTTS{client: client, ctx: context.Background()}
 
-	_, _, err = tts.Synthesize("Hallo", business.Voice{Language: "de-DE", Name: "Achernar", Model: "gemini-3.8-flash-lite-tts"})
+	_, _, err := tts.Synthesize("Hallo", business.Voice{Language: "de-DE", Name: "Achernar", Model: "gemini-3.8-flash-lite-tts"})
 
 	require.NoError(t, err)
 	assert.Contains(t, path, "/models/gemini-3.8-flash-lite-tts:generateContent")
+}
+
+func TestNewGeminiTTSAppliesTheServiceTierAndTheTenMinuteTimeout(t *testing.T) {
+	for _, tc := range []struct {
+		setting ServiceTier
+		want    genai.ServiceTier
+	}{
+		{ServiceTierFlex, genai.ServiceTierFlex},
+		{ServiceTierStandard, genai.ServiceTierStandard},
+	} {
+		t.Run(string(tc.setting), func(t *testing.T) {
+			tts, err := NewGeminiTTS("key", tc.setting)
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, tts.serviceTier)
+			assert.Equal(t, 10*time.Minute, tts.timeout)
+		})
+	}
+}
+
+// ttsAgainst serves the given handler with an httptest server and builds a GeminiTTS that talks to it.
+func ttsAgainst(t *testing.T, serviceTier genai.ServiceTier, timeout time.Duration, handler http.HandlerFunc) *GeminiTTS {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	client, err := genai.NewClient(context.Background(), &genai.ClientConfig{
+		APIKey: "secret-key", Backend: genai.BackendGeminiAPI, HTTPOptions: genai.HTTPOptions{BaseURL: server.URL},
+	})
+	require.NoError(t, err)
+	return &GeminiTTS{client: client, ctx: context.Background(), serviceTier: serviceTier, timeout: timeout}
+}
+
+func TestSynthesizeSendsTheServiceTier(t *testing.T) {
+	for _, tc := range []struct {
+		tier genai.ServiceTier
+		want string
+	}{
+		{genai.ServiceTierFlex, "flex"},
+		{genai.ServiceTierStandard, "standard"},
+	} {
+		t.Run(tc.want, func(t *testing.T) {
+			var body map[string]any
+			tts := ttsAgainst(t, tc.tier, time.Minute, func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				_ = json.NewEncoder(w).Encode(responseWith("audio/wav", wavOf([]byte{1, 0}, 24000)))
+			})
+
+			_, _, err := tts.Synthesize("Hallo", business.Voice{Language: "de-DE", Name: "Achernar", Model: "gemini-3.8-flash-lite-tts"})
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, body["serviceTier"])
+		})
+	}
+}
+
+func TestASlowSpeechRequestTimesOutAsATransientErrorNamingTheTier(t *testing.T) {
+	tts := ttsAgainst(t, genai.ServiceTierFlex, 50*time.Millisecond, func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(time.Second):
+		}
+	})
+
+	_, _, err := tts.Synthesize("Hallo", business.Voice{Language: "de-DE", Name: "Achernar", Model: "gemini-3.8-flash-lite-tts"})
+
+	require.Error(t, err)
+	assert.ErrorIs(t, err, business.ErrTransient)
+	assert.Contains(t, err.Error(), "flex")
+	assert.NotContains(t, err.Error(), "secret-key")
+}
+
+func TestSynthesizeClassifiesFailuresAndNamesTheTier(t *testing.T) {
+	for _, tc := range []struct {
+		status    int
+		transient bool
+	}{
+		{http.StatusTooManyRequests, true},
+		{http.StatusServiceUnavailable, true},
+		{http.StatusBadRequest, false},
+		{http.StatusUnauthorized, false},
+		{http.StatusForbidden, false},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			tts := ttsAgainst(t, genai.ServiceTierStandard, time.Minute, func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+				_, _ = fmt.Fprintf(w, `{"error":{"code":%d,"message":"nope"}}`, tc.status)
+			})
+
+			_, _, err := tts.Synthesize("Hallo", business.Voice{Language: "de-DE", Name: "Achernar", Model: "gemini-3.8-flash-lite-tts"})
+
+			require.Error(t, err)
+			assert.Equal(t, tc.transient, errors.Is(err, business.ErrTransient))
+			assert.Contains(t, err.Error(), "standard")
+			assert.Contains(t, err.Error(), "nope")
+			assert.NotContains(t, err.Error(), "secret-key")
+		})
+	}
 }

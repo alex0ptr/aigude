@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -48,6 +49,7 @@ type rawCastProfile struct {
 	MaxLookback   string                     `toml:"max_lookback"`
 	WordBudget    *int                       `toml:"word_budget"`
 	Prompt        string                     `toml:"prompt"`
+	Provider      *string                    `toml:"provider"`
 	Language      string                     `toml:"language"`
 	Voice         string                     `toml:"voice"`
 	TTSModel      string                     `toml:"tts_model"`
@@ -70,7 +72,7 @@ type parsed struct {
 // parseFile decodes strictly, then validates what was decoded. The User is
 // filled in even when there are problems, so the caller can still check its
 // Id against other files; it is only usable when there are none.
-func parseFile(file string, data []byte) (parsed, Problems) {
+func parseFile(file string, data []byte, providers []string) (parsed, Problems) {
 	slog.Debug("Parsing User Config", "file", file, "bytes", len(data))
 	var raw rawFile
 	err := toml.NewDecoder(bytes.NewReader(data)).DisallowUnknownFields().Decode(&raw)
@@ -116,7 +118,7 @@ func parseFile(file string, data []byte) (parsed, Problems) {
 		return parsed{}, problems
 	}
 
-	user := validate(&raw, loc, add)
+	user := validate(&raw, loc, add, providers)
 	slog.Debug("Validated User Config", "file", file, "problems", len(problems))
 	return parsed{user: user, idPos: loc.at("user", "id")}, problems
 }
@@ -134,7 +136,7 @@ func repeatedMessage(path []string) string {
 
 // validate checks the decoded values and builds the User. Every mistake is
 // reported through add and checking goes on, so one run shows them all.
-func validate(raw *rawFile, loc *locator, add func(position, string, ...any)) User {
+func validate(raw *rawFile, loc *locator, add func(position, string, ...any), providers []string) User {
 	user := User{ID: raw.User.ID, DisplayName: raw.User.DisplayName}
 	switch {
 	case raw.User == rawUser{}:
@@ -149,13 +151,13 @@ func validate(raw *rawFile, loc *locator, add func(position, string, ...any)) Us
 	}
 
 	for _, id := range orderedIDs(loc.order["cast_profiles"], raw.CastProfiles) {
-		user.CastProfiles = append(user.CastProfiles, validateCastProfile(id, raw.CastProfiles[id], loc, add))
+		user.CastProfiles = append(user.CastProfiles, validateCastProfile(id, raw.CastProfiles[id], loc, add, providers))
 	}
 	return user
 }
 
 // validateCastProfile checks one CastProfile and its Schedules.
-func validateCastProfile(id string, cp rawCastProfile, loc *locator, add func(position, string, ...any)) CastProfile {
+func validateCastProfile(id string, cp rawCastProfile, loc *locator, add func(position, string, ...any), providers []string) CastProfile {
 	checkID(add, loc.at("cast_profiles", id), "CastProfile", id)
 	if cp.DisplayName == "" {
 		add(loc.at("cast_profiles", id), "CastProfile %q needs a display_name", id)
@@ -165,10 +167,12 @@ func validateCastProfile(id string, cp rawCastProfile, loc *locator, add func(po
 	}
 	lookback := validateMaxLookback(id, cp.MaxLookback, loc, add)
 	wordBudget := validateWordBudget(id, cp.WordBudget, loc, add)
+	provider := validateProvider(id, cp.Provider, loc, add, providers)
 
 	out := CastProfile{
 		ID: id, DisplayName: cp.DisplayName, MaxLookback: lookback, WordBudget: wordBudget,
-		Prompt: cp.Prompt, Language: cp.Language, Voice: cp.Voice, TTSModel: cp.TTSModel, Enabled: enabled(cp.Enabled),
+		Prompt: cp.Prompt, Provider: provider, Language: cp.Language, Voice: cp.Voice, TTSModel: cp.TTSModel,
+		Enabled: enabled(cp.Enabled),
 	}
 	for _, subID := range orderedIDs(loc.order[pathKey("cast_profiles", id, "subscriptions")], cp.Subscriptions) {
 		out.Subscriptions = append(out.Subscriptions, validateSubscription(id, subID, cp.Subscriptions[subID], loc, add))
@@ -211,6 +215,20 @@ func validateWordBudget(profileID string, words *int, loc *locator, add func(pos
 		return 0
 	}
 	return *words
+}
+
+// validateProvider reads the Provider a CastProfile names; it must be one of the configured Provider ids, and a
+// CastProfile that names none is left empty.
+func validateProvider(profileID string, provider *string, loc *locator, add func(position, string, ...any), providers []string) string {
+	if provider == nil {
+		return ""
+	}
+	if !slices.Contains(providers, *provider) {
+		add(loc.at("cast_profiles", profileID, "provider"),
+			"CastProfile %q has provider %q, which names no configured Provider", profileID, *provider)
+		return ""
+	}
+	return *provider
 }
 
 // validateSubscription checks one Subscription of the CastProfile.

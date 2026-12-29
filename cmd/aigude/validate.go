@@ -38,7 +38,7 @@ func runValidate(cmd *cobra.Command) error {
 		return err
 	}
 	slog.Debug("Validating User Config", "usersDir", cfg.UsersDir)
-	snapshot, err := userconfig.LoadDir(cfg.UsersDir)
+	snapshot, err := userconfig.LoadDir(cfg.UsersDir, cfg.ProviderIDs())
 	if err != nil {
 		return err
 	}

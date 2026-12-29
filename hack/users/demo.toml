@@ -61,6 +61,12 @@ language = "en-US"
 # always apply and cannot be replaced.
 # prompt = "Short and dry, no jokes."
 
+# Optional. Id of the Provider that writes the Scripts of this CastProfile, one
+# of the providers in the settings; without it the service setting
+# default_provider applies. An id that names no configured Provider makes the
+# file invalid.
+# provider = "gemini"
+
 # Optional. Voice of the speech; without it the service default voice is used.
 # voice = "Achernar"
 

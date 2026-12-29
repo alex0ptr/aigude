@@ -97,3 +97,19 @@ func TestAUserIdCannotBeChangedOrTakenFromAnotherUser(t *testing.T) {
 	_, stillAlex := store.Snapshot().User("alex")
 	assert.True(t, stillAlex)
 }
+
+func TestSavingAnUnknownProviderIsRefused(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"alex.toml": minimal})
+	store := watchedStore(t, dir)
+	file, err := store.File("alex")
+	require.NoError(t, err)
+
+	err = store.Save("alex", inProfile("provider = \"opencode\"\n"), file.Hash)
+
+	var problems userconfig.Problems
+	require.ErrorAs(t, err, &problems)
+	require.NotEmpty(t, problems)
+	assert.Contains(t, problems[0].Message, `provider "opencode"`)
+	onDisk, _ := os.ReadFile(filepath.Join(dir, "alex.toml"))
+	assert.Equal(t, minimal, string(onDisk))
+}

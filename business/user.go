@@ -36,6 +36,8 @@ type CastProfile struct {
 	Name          string
 	Subscriptions []Subscription
 	UserPrompt    string
+	// Provider names the Provider that writes the Scripts of the CastProfile; empty means the default Provider.
+	Provider string
 	// MaxLookback is how far back from the moment of production the publication date of Content may lie.
 	MaxLookback time.Duration
 	// WordBudget is the number of spoken words an Episode of the show aims for and should not exceed; zero means the

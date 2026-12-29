@@ -1,6 +1,7 @@
 package llm
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -23,4 +24,10 @@ func TestOtherErrorsAreNotTransient(t *testing.T) {
 	for _, err := range []error{genai.APIError{Code: 400, Message: "bad voice"}, genai.APIError{Code: 403}, errors.New("no route to host")} {
 		assert.NotErrorIs(t, classify(err), business.ErrTransient, err)
 	}
+}
+
+func TestADeadlineIsTransient(t *testing.T) {
+	err := classify(fmt.Errorf("call: %w", context.DeadlineExceeded))
+
+	assert.ErrorIs(t, err, business.ErrTransient)
 }

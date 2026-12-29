@@ -54,7 +54,7 @@ func (e *Episodes) speak(script Script, profile CastProfile) (joinedSpeech, Usag
 // synthesize speaks the text, trying again after a wait when the speech service fails with a transient error. The
 // Usage is what every attempt consumed.
 func (e *Episodes) synthesize(text string, voice Voice) (Speech, Usage, error) {
-	return retryTransient(e.clock, "speech", func() (Speech, Usage, error) {
+	return retryTransient(e.clock, "speech", speechRetryWaits, func() (Speech, Usage, error) {
 		return e.tts.Synthesize(text, voice)
 	})
 }

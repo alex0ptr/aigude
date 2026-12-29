@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/alex0ptr/aigude/business"
 	"google.golang.org/genai"
@@ -16,6 +17,18 @@ import (
 // DefaultGeminiTTSModel is the Gemini 3.8 Flash Lite text-to-speech model, the one that speaks unless a setting or a
 // CastProfile names another.
 const DefaultGeminiTTSModel = "gemini-3.8-flash-lite-tts"
+
+// ServiceTier is the Gemini service tier speech is sent in.
+type ServiceTier string
+
+// ServiceTierFlex and ServiceTierStandard are the values of the tts_service_tier setting.
+const (
+	ServiceTierFlex     = ServiceTier(genai.ServiceTierFlex)
+	ServiceTierStandard = ServiceTier(genai.ServiceTierStandard)
+)
+
+// speechTimeout is how long one speech request may take.
+const speechTimeout = 10 * time.Minute
 
 // defaultPCMSampleRate is the rate assumed when Gemini's response carries none.
 const defaultPCMSampleRate = 24000
@@ -26,20 +39,23 @@ const defaultPCMSampleRate = 24000
 //
 // Example usage:
 //
-//	tts, err := llm.NewGeminiTTS(apiKey)
+//	tts, err := llm.NewGeminiTTS(apiKey, llm.ServiceTierFlex)
 //	speech, err := tts.Synthesize("Hallo, willkommen zur Folge!",
 //		business.Voice{Language: "de-DE", Name: "Achernar", Model: llm.DefaultGeminiTTSModel})
 type GeminiTTS struct {
-	client *genai.Client
-	ctx    context.Context
+	client      *genai.Client
+	ctx         context.Context
+	serviceTier genai.ServiceTier
+	timeout     time.Duration
 }
 
 var _ business.TTS = (*GeminiTTS)(nil)
 
 // NewGeminiTTS creates a new Gemini TTS client.
-// apiKey is the Google AI API key. The model that speaks comes with each call, in its Voice.
-func NewGeminiTTS(apiKey string) (*GeminiTTS, error) {
-	slog.Debug("Creating Gemini TTS client")
+// apiKey is the Google AI API key. The model that speaks comes with each call, in its Voice. serviceTier is the
+// service tier every speech request is sent in.
+func NewGeminiTTS(apiKey string, serviceTier ServiceTier) (*GeminiTTS, error) {
+	slog.Debug("Creating Gemini TTS client", "serviceTier", serviceTier)
 
 	ctx := context.Background()
 	client, err := genai.NewClient(ctx, &genai.ClientConfig{
@@ -51,17 +67,22 @@ func NewGeminiTTS(apiKey string) (*GeminiTTS, error) {
 		return nil, fmt.Errorf("failed to create Gemini TTS client: %w", err)
 	}
 
-	return &GeminiTTS{client: client, ctx: ctx}, nil
+	return &GeminiTTS{client: client, ctx: ctx, serviceTier: genai.ServiceTier(serviceTier), timeout: speechTimeout}, nil
 }
 
 // Synthesize speaks the text in one Gemini call. The Voice names a BCP-47 language (e.g. "de-DE"), one of
 // Gemini's prebuilt voices (e.g. "Achernar") and the model that speaks. The model takes the text as a verbatim
 // transcript, so nothing but what is to be spoken goes into it.
 func (g *GeminiTTS) Synthesize(text string, voice business.Voice) (business.Speech, business.Usage, error) {
-	slog.Debug("Synthesizing speech", "textLength", len(text), "language", voice.Language, "voice", voice.Name, "model", voice.Model)
+	slog.Debug("Synthesizing speech", "textLength", len(text), "language", voice.Language, "voice", voice.Name,
+		"model", voice.Model, "serviceTier", g.serviceTier)
 
-	resp, err := g.client.Models.GenerateContent(g.ctx, voice.Model, genai.Text(text), &genai.GenerateContentConfig{
+	timeout := g.timeout
+	ctx, cancel := context.WithTimeout(g.ctx, timeout)
+	defer cancel()
+	resp, err := g.client.Models.GenerateContent(ctx, voice.Model, genai.Text(text), &genai.GenerateContentConfig{
 		ResponseModalities: []string{"AUDIO"},
+		ServiceTier:        g.serviceTier,
 		SpeechConfig: &genai.SpeechConfig{
 			LanguageCode: voice.Language,
 			VoiceConfig: &genai.VoiceConfig{
@@ -71,15 +92,18 @@ func (g *GeminiTTS) Synthesize(text string, voice business.Voice) (business.Spee
 			},
 		},
 	})
+	fail := func(err error) error {
+		return fmt.Errorf("synthesize speech in service tier %s: %w", g.serviceTier, err)
+	}
 	if err != nil {
-		slog.Error("Failed to call Gemini TTS API", "error", err)
-		return business.Speech{}, nil, fmt.Errorf("failed to synthesize speech: %w", classify(err))
+		slog.Error("Failed to call Gemini TTS API", "error", err, "serviceTier", g.serviceTier)
+		return business.Speech{}, nil, fail(classify(err))
 	}
 
 	usage := speechUsage(resp)
 	pcm, sampleRate, err := speechFromResponse(resp)
 	if err != nil {
-		return business.Speech{}, usage, err
+		return business.Speech{}, usage, fail(err)
 	}
 	slog.Debug("Received speech from Gemini", "bytes", len(pcm), "sampleRate", sampleRate)
 	return business.Speech{PCM: pcm, SampleRate: sampleRate}, usage, nil
