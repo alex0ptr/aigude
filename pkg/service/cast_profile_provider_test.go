@@ -1,7 +1,6 @@
 package service_test
 
 import (
-	"fmt"
 	"testing"
 	"time"
 
@@ -21,21 +20,7 @@ func scriptTitled(title string) business.Script {
 
 // providerFile is a User Config file with one CastProfile that reads the given feed and carries the extra keys.
 func providerFile(extraKeys, displayName, feedURL string) string {
-	return fmt.Sprintf(`
-[user]
-id = "alex"
-display_name = "Alex"
-
-[cast_profiles.morning]
-display_name = %q
-max_lookback = "24h"
-%s
-
-[cast_profiles.morning.subscriptions.news]
-display_name = "News"
-kind = "rss"
-url = %q
-`, displayName, extraKeys, feedURL)
+	return namedGeneratingFile(displayName, feedURL, extraKeys)
 }
 
 func TestACastProfileProviderComesFromTheUserConfigAndAReloadSwitchesIt(t *testing.T) {
