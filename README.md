@@ -167,6 +167,9 @@ Settings apply to the whole service. The commented example is [hack/aigude.toml]
   a restart.
 - The API keys `GEMINI_API_KEY` and `FIRECRAWL_API_KEY` are not settings. A key in the settings file is rejected as an
   unknown key and the service does not start, so they come from the environment only.
+- `sign_in_cookie` turns on the Sign-in Cookie and is off by default. With it on, `AIGUDE_SIGN_IN_SECRET` comes from
+  the environment only and must be at least 32 bytes, and the service refuses to start without it. With the feature
+  off the variable is ignored and `/auth` is not served.
 
 ### Configure Shows, Feeds and Schedules
 

@@ -150,3 +150,33 @@ func TestSampleSettingsFileIsValidAndShowsTheDefaults(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, Defaults(), got, "the settings file in hack documents the built-in defaults")
 }
+
+func TestSignInCookieDefaultsOffAndFollowsSettingsPrecedence(t *testing.T) {
+	defaults, err := Load(LoadOptions{})
+	require.NoError(t, err)
+	assert.False(t, defaults.SignInCookie, "the Sign-in Cookie is off by default")
+
+	fileOn := writeSettingsFile(t, `sign_in_cookie = true`)
+	fromFile, err := Load(LoadOptions{File: fileOn})
+	require.NoError(t, err)
+	assert.True(t, fromFile.SignInCookie, "the settings file turns the feature on")
+
+	t.Setenv("AIGUDE_SIGN_IN_COOKIE", "true")
+	fileOff := writeSettingsFile(t, `sign_in_cookie = false`)
+	fromEnv, err := Load(LoadOptions{File: fileOff})
+	require.NoError(t, err)
+	assert.True(t, fromEnv.SignInCookie, "the environment overrides the settings file")
+
+	t.Setenv("AIGUDE_SIGN_IN_COOKIE", "false")
+	flags := NewFlagSet()
+	require.NoError(t, flags.Parse([]string{"--sign-in-cookie=true"}))
+	fromFlag, err := Load(LoadOptions{File: fileOff, Flags: flags})
+	require.NoError(t, err)
+	assert.True(t, fromFlag.SignInCookie, "the flag overrides the environment")
+}
+
+func TestSignInSecretIsReadFromTheEnvironment(t *testing.T) {
+	t.Setenv("AIGUDE_SIGN_IN_SECRET", "0123456789abcdef0123456789abcdef")
+
+	assert.Equal(t, "0123456789abcdef0123456789abcdef", SecretsFromEnv().SignInSecret)
+}

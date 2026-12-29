@@ -45,7 +45,7 @@ func TestPageUsesEmbeddedPicoAndHtmxWithoutTouchingTheInternet(t *testing.T) {
 func TestRunServesOnTheConfiguredAddress(t *testing.T) {
 	cfg := servicetest.Settings(t)
 	cfg.ListenAddr = freeAddr(t)
-	svc, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
+	svc, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs(), service.Opts{})
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -76,7 +76,7 @@ func TestRunFailsClearlyWhenTheAddressIsTaken(t *testing.T) {
 	defer func() { _ = taken.Close() }()
 	cfg := servicetest.Settings(t)
 	cfg.ListenAddr = taken.Addr().String()
-	svc, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
+	svc, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs(), service.Opts{})
 	require.NoError(t, err)
 
 	err = svc.Run(context.Background())

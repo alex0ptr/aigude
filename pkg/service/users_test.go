@@ -132,7 +132,7 @@ func TestServiceRefusesToStartWithAnInvalidUserConfigFile(t *testing.T) {
 	cfg := servicetest.Settings(t)
 	servicetest.WriteUserConfig(t, cfg, "broken.toml", alexFile+"colour = \"blue\"\n")
 
-	_, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
+	_, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs(), service.Opts{})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "broken.toml:")
@@ -143,7 +143,7 @@ func TestServiceRefusesToStartWhenTheUsersFolderIsMissing(t *testing.T) {
 	cfg := servicetest.Settings(t)
 	cfg.UsersDir += "-missing"
 
-	_, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
+	_, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs(), service.Opts{})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "users folder")

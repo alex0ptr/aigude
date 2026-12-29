@@ -58,6 +58,8 @@ type Harness struct {
 	Crawler *FakeCrawler
 	// Logs keeps what the service logs while the test runs.
 	Logs *logbuffer.Handler
+	// SignInSecret is the shared secret a proxy sends when the Sign-in Cookie is on.
+	SignInSecret string
 	// URL is the base address of the in-process HTTP server.
 	URL string
 
@@ -94,6 +96,14 @@ func WithUserConfigFile(name, text string) Option {
 // WithSettings changes the settings the service is built with, for example a shorter article limit.
 func WithSettings(change func(*settings.Settings)) Option {
 	return func(t *testing.T, h *Harness) { change(&h.Settings) }
+}
+
+// WithSignInCookie turns on the Sign-in Cookie feature with the shared secret a proxy sends.
+func WithSignInCookie(secret string) Option {
+	return func(t *testing.T, h *Harness) {
+		h.Settings.SignInCookie = true
+		h.SignInSecret = secret
+	}
 }
 
 // WriteUserConfig writes a User Config file into the users folder of the settings.
@@ -156,7 +166,7 @@ func Start(t *testing.T, opts ...Option) *Harness {
 // launch builds the service from the settings of the harness and starts it and its test server.
 func (h *Harness) launch(t *testing.T) {
 	t.Helper()
-	svc, err := service.New(h.Settings, h.ScriptWriter, h.TTS, h.Crawler, h.Clock, h.Logs)
+	svc, err := service.New(h.Settings, h.ScriptWriter, h.TTS, h.Crawler, h.Clock, h.Logs, service.Opts{SignInSecret: h.SignInSecret})
 	require.NoError(t, err)
 	h.service = svc
 	ctx, cancel := context.WithCancel(context.Background())
@@ -388,6 +398,14 @@ func (h *Harness) SetCookie(t *testing.T, name, value string) {
 	u, err := url.Parse(h.URL)
 	require.NoError(t, err)
 	h.client.Jar.SetCookies(u, []*http.Cookie{{Name: name, Value: value, Path: "/"}})
+}
+
+// ClearCookies empties the cookie jar of the client, as when a visitor clears the cookies of the site.
+func (h *Harness) ClearCookies(t *testing.T) {
+	t.Helper()
+	jar, err := cookiejar.New(nil)
+	require.NoError(t, err)
+	h.client.Jar = jar
 }
 
 // readPage reads and closes a response.

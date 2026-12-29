@@ -68,6 +68,9 @@ type Settings struct {
 	SectionPause time.Duration `mapstructure:"section_pause"`
 	// EpisodeRetention is how long an Episode is kept, counted from its creation; zero keeps Episodes for ever.
 	EpisodeRetention time.Duration `mapstructure:"episode_retention"`
+	// SignInCookie turns on the Sign-in Cookie: the service issues it to a request with the shared secret and checks
+	// it at /auth.
+	SignInCookie bool `mapstructure:"sign_in_cookie"`
 }
 
 // Defaults returns the built-in value of every setting.
@@ -88,6 +91,7 @@ func Defaults() Settings {
 		SchedulerMaxSleep: time.Hour,
 		SectionPause:      time.Second,
 		EpisodeRetention:  720 * time.Hour,
+		SignInCookie:      false,
 	}
 }
 
@@ -163,6 +167,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("scheduler_max_sleep", d.SchedulerMaxSleep)
 	v.SetDefault("section_pause", d.SectionPause)
 	v.SetDefault("episode_retention", d.EpisodeRetention)
+	v.SetDefault("sign_in_cookie", d.SignInCookie)
 }
 
 // flagName maps a settings key to its command line flag, time_zone to time-zone.
@@ -190,6 +195,7 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.Duration(flagName("scheduler_max_sleep"), d.SchedulerMaxSleep, "longest scheduler sleep before re-checking the clock")
 	fs.Duration(flagName("section_pause"), d.SectionPause, "silence between two Sections")
 	fs.Duration(flagName("episode_retention"), d.EpisodeRetention, "how long an Episode is kept before it is deleted; 0 keeps them for ever")
+	fs.Bool(flagName("sign_in_cookie"), d.SignInCookie, "issue and check the Sign-in Cookie at /auth; needs AIGUDE_SIGN_IN_SECRET")
 	return fs
 }
 
@@ -278,21 +284,32 @@ func (s Settings) validate() error {
 	return nil
 }
 
-// Secrets are the API keys of the external services. They are read from the
-// environment and are kept apart from Settings, which is what gets read from
-// files, logged and stored.
+// SignInSecretEnv is the environment variable holding the shared secret that lets a proxy ask for the Sign-in Cookie.
+const SignInSecretEnv = "AIGUDE_SIGN_IN_SECRET"
+
+// Secrets are the API keys of the external services and the shared secret of the Sign-in Cookie. They are read from
+// the environment and are kept apart from Settings, which is what gets read from files, logged and stored.
 type Secrets struct {
 	// GeminiAPIKey is the key for the language model and speech (GEMINI_API_KEY).
 	GeminiAPIKey string
 	// FirecrawlAPIKey is the key for the Crawler (FIRECRAWL_API_KEY).
 	FirecrawlAPIKey string
+	// SignInSecret is the shared secret a proxy sends to ask for the Sign-in Cookie (AIGUDE_SIGN_IN_SECRET).
+	SignInSecret string
 }
 
-// SecretsFromEnv reads the API keys from the environment.
+// envValue reads one environment variable, empty when it is not set.
+func envValue(name string) string {
+	value, _ := os.LookupEnv(name)
+	return value
+}
+
+// SecretsFromEnv reads the API keys and the Sign-in secret from the environment.
 func SecretsFromEnv() Secrets {
 	return Secrets{
-		GeminiAPIKey:    os.Getenv("GEMINI_API_KEY"),
-		FirecrawlAPIKey: os.Getenv("FIRECRAWL_API_KEY"),
+		GeminiAPIKey:    envValue("GEMINI_API_KEY"),
+		FirecrawlAPIKey: envValue("FIRECRAWL_API_KEY"),
+		SignInSecret:    envValue(SignInSecretEnv),
 	}
 }
 
