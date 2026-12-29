@@ -23,6 +23,21 @@ func TestServeRefusesToStartWithoutFfmpeg(t *testing.T) {
 	assert.Contains(t, err.Error(), "PATH")
 }
 
+func TestServeRefusesAnUnknownSpeechServiceTier(t *testing.T) {
+	if !audio.Available() {
+		t.Skip("ffmpeg not found on PATH")
+	}
+	t.Chdir(t.TempDir())
+	t.Setenv("GEMINI_API_KEY", "a-gemini-key")
+	cmd := newRootCommand()
+	cmd.SetArgs([]string{"serve", "--tts-service-tier", "batch"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "tts_service_tier")
+}
+
 func TestServeNeedsTheFirecrawlKeyForTheHostedAddress(t *testing.T) {
 	tests := map[string][]string{
 		"by default":                   {"serve"},

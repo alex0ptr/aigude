@@ -43,13 +43,14 @@ func producingWithFlakySpeech(errs ...error) (*Episodes, *recordingRepository, C
 	return episodes, repository, profile, calls, slept
 }
 
-func TestSpeechIsRetriedAndEveryAttemptCountsInTheUsage(t *testing.T) {
-	episodes, repository, profile, calls, _ := producingWithFlakySpeech(transient, transient)
+func TestSpeechIsRetriedWithTheFlexWaitsAndEveryAttemptCountsInTheUsage(t *testing.T) {
+	episodes, repository, profile, calls, slept := producingWithFlakySpeech(transient, transient)
 
 	_, err := episodes.Create(User{ID: "alex"}, profile)
 
 	require.NoError(t, err)
 	assert.Equal(t, 3, *calls)
+	assert.Equal(t, []time.Duration{30 * time.Second, 2 * time.Minute}, *slept)
 	assert.Len(t, repository.saved, 1)
 	assert.Equal(t, int64(3), repository.saved[0].Usage[len(repository.saved[0].Usage)-1].Quantity, "every attempt consumed something")
 }
@@ -84,7 +85,7 @@ func TestRetryTransient(t *testing.T) {
 			calls, slept := 0, []time.Duration{}
 			clock := sleepingClock{slept: &slept}
 
-			result, usage, err := retryTransient(clock, "test", func() (string, Usage, error) {
+			result, usage, err := retryTransient(clock, "test", []time.Duration{initialWait, 2 * initialWait}, func() (string, Usage, error) {
 				n := calls
 				calls++
 				if n < len(tt.errs) {

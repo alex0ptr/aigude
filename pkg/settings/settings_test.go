@@ -108,24 +108,27 @@ func TestForeignFlagsInTheSameFlagSetAreNotUnknownKeys(t *testing.T) {
 
 func TestInvalidValuesAreRejectedWithTheNameOfTheSetting(t *testing.T) {
 	tests := map[string]string{
-		"time_zone":           `time_zone = "Mars/Olympus"`,
-		"time_zone local":     `time_zone = "Local"`,
-		"listen_addr":         `listen_addr = "no-port"`,
-		"word_budget":         `word_budget = 0`,
-		"article_char_limit":  `article_char_limit = -1`,
-		"crawl_cache_ttl":     `crawl_cache_ttl = "0s"`,
-		"scheduler_max_sleep": `scheduler_max_sleep = "0s"`,
-		"section_pause":       `section_pause = "-1s"`,
-		"episode_retention":   `episode_retention = "-1h"`,
-		"default_voice":       `default_voice = ""`,
-		"default_language":    `default_language = ""`,
-		"firecrawl_url empty": `firecrawl_url = ""`,
-		"firecrawl_url ftp":   `firecrawl_url = "ftp://firecrawl.lan"`,
-		"firecrawl_url bare":  `firecrawl_url = "localhost:3002"`,
-		"firecrawl_url host":  `firecrawl_url = "https://"`,
-		"firecrawl_url port":  `firecrawl_url = "http://:3002"`,
-		"script_model":        `script_model = ""`,
-		"tts_model":           `tts_model = ""`,
+		"time_zone":                 `time_zone = "Mars/Olympus"`,
+		"time_zone local":           `time_zone = "Local"`,
+		"listen_addr":               `listen_addr = "no-port"`,
+		"word_budget":               `word_budget = 0`,
+		"article_char_limit":        `article_char_limit = -1`,
+		"crawl_cache_ttl":           `crawl_cache_ttl = "0s"`,
+		"scheduler_max_sleep":       `scheduler_max_sleep = "0s"`,
+		"section_pause":             `section_pause = "-1s"`,
+		"episode_retention":         `episode_retention = "-1h"`,
+		"default_voice":             `default_voice = ""`,
+		"default_language":          `default_language = ""`,
+		"firecrawl_url empty":       `firecrawl_url = ""`,
+		"firecrawl_url ftp":         `firecrawl_url = "ftp://firecrawl.lan"`,
+		"firecrawl_url bare":        `firecrawl_url = "localhost:3002"`,
+		"firecrawl_url host":        `firecrawl_url = "https://"`,
+		"firecrawl_url port":        `firecrawl_url = "http://:3002"`,
+		"script_model":              `script_model = ""`,
+		"tts_model":                 `tts_model = ""`,
+		"tts_service_tier":          `tts_service_tier = "batch"`,
+		"tts_service_tier empty":    `tts_service_tier = ""`,
+		"tts_service_tier priority": `tts_service_tier = "priority"`,
 	}
 	for key, line := range tests {
 		t.Run(key, func(t *testing.T) {
@@ -142,6 +145,20 @@ func TestZeroRetentionIsValidAndSwitchesTheCleanUpOff(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Zero(t, got.EpisodeRetention)
+}
+
+func TestTTSServiceTierDefaultsToFlex(t *testing.T) {
+	got, err := Load(LoadOptions{})
+
+	require.NoError(t, err)
+	assert.Equal(t, "flex", got.TTSServiceTier)
+}
+
+func TestTTSServiceTierCanBeSetToStandard(t *testing.T) {
+	got, err := Load(LoadOptions{File: writeSettingsFile(t, `tts_service_tier = "standard"`)})
+
+	require.NoError(t, err)
+	assert.Equal(t, "standard", got.TTSServiceTier)
 }
 
 func TestSampleSettingsFileIsValidAndShowsTheDefaults(t *testing.T) {

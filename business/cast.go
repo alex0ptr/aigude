@@ -253,7 +253,7 @@ func (e *Episodes) collect(userID string, profile CastProfile, now time.Time) ([
 	var failures []error
 	for position, subscription := range profile.Subscriptions {
 		slog.Info("Fetching content from repository", "profile", profile.ID, "since", since, "until", until)
-		fetched, fetchedUsage, err := retryTransient(e.clock, "fetching content", func() ([]Content, Usage, error) {
+		fetched, fetchedUsage, err := retryTransient(e.clock, "fetching content", defaultRetryWaits, func() ([]Content, Usage, error) {
 			return subscription.Repository.Content(since, until, opts)
 		})
 		usage = usage.Add(fetchedUsage)

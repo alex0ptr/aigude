@@ -167,6 +167,10 @@ Settings apply to the whole service. The commented example is [hack/aigude.toml]
   a restart.
 - The API keys `GEMINI_API_KEY` and `FIRECRAWL_API_KEY` are not settings. A key in the settings file is rejected as an
   unknown key and the service does not start, so they come from the environment only.
+- `tts_service_tier` picks Gemini's service tier for speech. `flex` is the default: it costs half the Standard price
+  and is synchronous but best effort, so a speech request times out after ten minutes and is tried three times with
+  longer waits. `standard` trades that discount for immediate capacity. There is no automatic fallback: an Episode
+  who keeps failing in Flex is saved as failed with its reason instead of costing double.
 
 ### Configure Shows, Feeds and Schedules
 

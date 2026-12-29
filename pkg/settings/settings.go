@@ -62,6 +62,9 @@ type Settings struct {
 	// TTSModel is the Gemini model that speaks the Script unless a CastProfile names another (tts_model in the User
 	// Config); it is not checked before the first request.
 	TTSModel string `mapstructure:"tts_model"`
+	// TTSServiceTier is the Gemini service tier every speech request is sent in: "flex" (default, half the price,
+	// best effort) or "standard".
+	TTSServiceTier string `mapstructure:"tts_service_tier"`
 	// SchedulerMaxSleep is the longest the background work sleeps before re-checking the wall clock.
 	SchedulerMaxSleep time.Duration `mapstructure:"scheduler_max_sleep"`
 	// SectionPause is the silence inserted between two Sections of an Episode.
@@ -85,6 +88,7 @@ func Defaults() Settings {
 		FirecrawlURL:      DefaultFirecrawlURL,
 		ScriptModel:       llm.DefaultGeminiModel,
 		TTSModel:          llm.DefaultGeminiTTSModel,
+		TTSServiceTier:    "flex",
 		SchedulerMaxSleep: time.Hour,
 		SectionPause:      time.Second,
 		EpisodeRetention:  720 * time.Hour,
@@ -160,6 +164,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("firecrawl_url", d.FirecrawlURL)
 	v.SetDefault("script_model", d.ScriptModel)
 	v.SetDefault("tts_model", d.TTSModel)
+	v.SetDefault("tts_service_tier", d.TTSServiceTier)
 	v.SetDefault("scheduler_max_sleep", d.SchedulerMaxSleep)
 	v.SetDefault("section_pause", d.SectionPause)
 	v.SetDefault("episode_retention", d.EpisodeRetention)
@@ -187,6 +192,7 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.String(flagName("firecrawl_url"), d.FirecrawlURL, "address of the Firecrawl API (FIRECRAWL_API_KEY is required for the hosted default only)")
 	fs.String(flagName("script_model"), d.ScriptModel, "Gemini model that writes the Script")
 	fs.String(flagName("tts_model"), d.TTSModel, "Gemini model that speaks the Script unless a CastProfile names another")
+	fs.String(flagName("tts_service_tier"), d.TTSServiceTier, "Gemini service tier for speech: flex or standard")
 	fs.Duration(flagName("scheduler_max_sleep"), d.SchedulerMaxSleep, "longest scheduler sleep before re-checking the clock")
 	fs.Duration(flagName("section_pause"), d.SectionPause, "silence between two Sections")
 	fs.Duration(flagName("episode_retention"), d.EpisodeRetention, "how long an Episode is kept before it is deleted; 0 keeps them for ever")
@@ -262,6 +268,9 @@ func (s Settings) validate() error {
 	}
 	if s.TTSModel == "" {
 		errs = append(errs, errors.New("tts_model must not be empty"))
+	}
+	if s.TTSServiceTier != "flex" && s.TTSServiceTier != "standard" {
+		errs = append(errs, fmt.Errorf("tts_service_tier %q must be \"flex\" or \"standard\"", s.TTSServiceTier))
 	}
 	if s.SchedulerMaxSleep <= 0 {
 		errs = append(errs, fmt.Errorf("scheduler_max_sleep must be positive, got %s", s.SchedulerMaxSleep))

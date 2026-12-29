@@ -62,6 +62,12 @@ firecrawl_url = "https://api.firecrawl.dev"
 script_model = "gemini-flash-latest"
 tts_model = "gemini-3.8-flash-lite-tts"
 
+# Gemini service tier every speech request is sent in: "flex" (default, half
+# the Standard price and synchronous but best effort) or "standard". There is
+# no automatic fallback: a speech request that keeps failing in Flex fails the
+# Episode with its reason.
+tts_service_tier = "flex"
+
 # Longest the background work sleeps before it checks the wall clock again.
 scheduler_max_sleep = "1h"
 
