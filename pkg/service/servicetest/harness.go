@@ -53,7 +53,10 @@ type Harness struct {
 	Clock *FakeClock
 	// ScriptWriter and TTS are the fakes behind the Script and speech.
 	ScriptWriter *FakeScriptWriter
-	TTS          *FakeTTS
+	// Writers replaces the Script writers the service is built with; when nil the fake ScriptWriter serves the
+	// default Provider.
+	Writers map[string]business.ScriptWriter
+	TTS     *FakeTTS
 	// Crawler is the fake behind the retrieval of full article pages.
 	Crawler *FakeCrawler
 	// Logs keeps what the service logs while the test runs.
@@ -94,6 +97,11 @@ func WithUserConfigFile(name, text string) Option {
 // WithSettings changes the settings the service is built with, for example a shorter article limit.
 func WithSettings(change func(*settings.Settings)) Option {
 	return func(t *testing.T, h *Harness) { change(&h.Settings) }
+}
+
+// WithWriters builds the service with the given Script writers per Provider id instead of the fake ScriptWriter.
+func WithWriters(writers map[string]business.ScriptWriter) Option {
+	return func(t *testing.T, h *Harness) { h.Writers = writers }
 }
 
 // WriteUserConfig writes a User Config file into the users folder of the settings.
@@ -156,7 +164,11 @@ func Start(t *testing.T, opts ...Option) *Harness {
 // launch builds the service from the settings of the harness and starts it and its test server.
 func (h *Harness) launch(t *testing.T) {
 	t.Helper()
-	svc, err := service.New(h.Settings, map[string]business.ScriptWriter{h.Settings.DefaultProvider: h.ScriptWriter}, h.TTS, h.Crawler, h.Clock, h.Logs)
+	writers := h.Writers
+	if writers == nil {
+		writers = map[string]business.ScriptWriter{h.Settings.DefaultProvider: h.ScriptWriter}
+	}
+	svc, err := service.New(h.Settings, writers, h.TTS, h.Crawler, h.Clock, h.Logs)
 	require.NoError(t, err)
 	h.service = svc
 	ctx, cancel := context.WithCancel(context.Background())

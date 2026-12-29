@@ -121,14 +121,22 @@ func checkAPIKeys(cfg settings.Settings, secrets settings.Secrets) error {
 func scriptWriters(cfg settings.Settings) (map[string]business.ScriptWriter, error) {
 	writers := make(map[string]business.ScriptWriter, len(cfg.Providers))
 	for _, p := range cfg.Providers {
+		slog.Info("Creating script provider", "provider", p.ID, "kind", p.Kind, "model", p.Model)
 		switch p.Kind {
 		case settings.ProviderKindGemini:
-			slog.Info("Creating script provider", "provider", p.ID, "kind", p.Kind, "model", p.Model)
 			gemini, err := llm.NewGemini(os.Getenv(p.APIKeyEnv), p.Model)
 			if err != nil {
 				return nil, fmt.Errorf("provider %q: %w", p.ID, err)
 			}
 			writers[p.ID] = scripttoml.New(gemini)
+		case settings.ProviderKindOpenAI:
+			writers[p.ID] = scripttoml.New(llm.NewOpenAI(llm.OpenAIOpts{
+				ProviderID: p.ID,
+				APIKey:     os.Getenv(p.APIKeyEnv),
+				BaseURL:    p.BaseURL,
+				Model:      p.Model,
+				Headers:    p.Headers,
+			}))
 		default:
 			return nil, fmt.Errorf("provider %q: kind %q cannot write Scripts yet", p.ID, p.Kind)
 		}

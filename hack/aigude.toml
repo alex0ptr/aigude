@@ -87,11 +87,28 @@ section_pause = "1s"
 episode_retention = "720h"
 
 # Providers are the configured ways of writing Scripts. Each has an id, a kind
-# ("gemini"), the name of the environment variable holding its API key and the
-# model that writes Scripts. Every key variable must be set when the service
-# starts.
+# ("gemini" or "openai"), the name of the environment variable holding its API
+# key and the model that writes Scripts. Every key variable must be set when the
+# service starts.
+#
+# A Provider of kind "openai" writes to any endpoint that speaks OpenAI Chat
+# Completions. base_url is its address including the version path; headers are
+# optional extra headers sent with every request, where {session} expands to a
+# fresh random session id per Script request and {version} to the service
+# version. A Provider of kind "gemini" needs neither base_url nor headers.
 [[providers]]
 id = "gemini"
 kind = "gemini"
 api_key_env = "GEMINI_API_KEY"
 model = "gemini-flash-latest"
+
+# OpenCode Go as an OpenAI-compatible Provider. Uncomment it and set
+# OPENCODE_API_KEY in the environment; set default_provider to "opencode" or
+# name it in a CastProfile to write Scripts through it.
+# [[providers]]
+# id = "opencode"
+# kind = "openai"
+# base_url = "https://opencode.ai/inference/go/v1"
+# api_key_env = "OPENCODE_API_KEY"
+# model = "glm-5.3"
+# headers = { x-opencode-session = "{session}", User-Agent = "aigude/{version}" }
