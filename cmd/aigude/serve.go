@@ -130,13 +130,8 @@ func scriptWriters(cfg settings.Settings) (map[string]business.ScriptWriter, err
 			}
 			writers[p.ID] = scripttoml.New(gemini)
 		case settings.ProviderKindOpenAI:
-			writers[p.ID] = scripttoml.New(llm.NewOpenAI(llm.OpenAIOpts{
-				ProviderID: p.ID,
-				APIKey:     os.Getenv(p.APIKeyEnv),
-				BaseURL:    p.BaseURL,
-				Model:      p.Model,
-				Headers:    p.Headers,
-			}))
+			writers[p.ID] = scripttoml.New(llm.NewOpenAI(p.ID, os.Getenv(p.APIKeyEnv), p.BaseURL, p.Model,
+				llm.OpenAIOpts{Headers: p.Headers}))
 		default:
 			return nil, fmt.Errorf("provider %q: kind %q cannot write Scripts yet", p.ID, p.Kind)
 		}

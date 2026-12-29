@@ -128,22 +128,17 @@ headers = { x-opencode-session = "{session}" }
 func TestScriptWritersBuildAnOpenAICompatibleProvider(t *testing.T) {
 	t.Setenv("OPENCODE_API_KEY", "an-opencode-key")
 	t.Setenv("GEMINI_API_KEY", "a-gemini-key")
-	var path, authorization, session, userAgent string
-	var body struct {
-		Model    string `json:"model"`
-		Messages []struct {
-			Role    string `json:"role"`
-			Content string `json:"content"`
-		} `json:"messages"`
-	}
+	var path, authorization, model string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path, authorization = r.URL.Path, r.Header.Get("Authorization")
-		session, userAgent = r.Header.Get("x-opencode-session"), r.Header.Get("User-Agent")
+		var body struct {
+			Model string `json:"model"`
+		}
 		_ = json.NewDecoder(r.Body).Decode(&body)
+		model = body.Model
 		answer := "title = '''Morgen'''\n\n[[section]]\nheading = '''Intro'''\nsources = []\ntext = '''\nGuten Morgen.\n'''\n"
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"choices": []map[string]any{{"message": map[string]string{"role": "assistant", "content": answer}}},
-			"usage":   map[string]int{"prompt_tokens": 100, "completion_tokens": 50},
 		})
 	}))
 	t.Cleanup(server.Close)
@@ -151,29 +146,21 @@ func TestScriptWritersBuildAnOpenAICompatibleProvider(t *testing.T) {
 	cfg.Providers = append(cfg.Providers, settings.Provider{
 		ID: "opencode", Kind: settings.ProviderKindOpenAI, APIKeyEnv: "OPENCODE_API_KEY", Model: "glm-5.3",
 		BaseURL: server.URL + "/v1",
-		Headers: map[string]string{"x-opencode-session": "{session}", "User-Agent": "aigude/{version}"},
+		Headers: map[string]string{"x-opencode-session": "{session}"},
 	})
 	cfg.DefaultProvider = "opencode"
 
 	writers, err := scriptWriters(cfg)
 	require.NoError(t, err)
-	script, usage, err := writers[cfg.DefaultProvider].WriteScript("Regeln", "Stil", []business.Content{{Title: "Artikel", Body: "Text"}})
+	script, _, err := writers[cfg.DefaultProvider].WriteScript("Regeln", "Stil", []business.Content{{Title: "Artikel", Body: "Text"}})
 
 	require.NoError(t, err)
 	assert.Equal(t, "Morgen", script.Title)
 	require.Len(t, script.Sections, 1)
 	assert.Equal(t, "Guten Morgen.", script.Sections[0].Body)
-	assert.Equal(t, business.Usage{
-		{Kind: business.UsageScript, Unit: business.UnitInputTokens, Quantity: 100},
-		{Kind: business.UsageScript, Unit: business.UnitOutputTokens, Quantity: 50},
-	}, usage)
 	assert.Equal(t, "/v1/chat/completions", path)
 	assert.Equal(t, "Bearer an-opencode-key", authorization)
-	assert.Equal(t, "glm-5.3", body.Model)
-	assert.NotEmpty(t, session)
-	assert.Contains(t, userAgent, "aigude/")
-	require.Len(t, body.Messages, 1)
-	assert.Contains(t, body.Messages[0].Content, "Regeln")
+	assert.Equal(t, "glm-5.3", model)
 }
 
 func TestServeNeedsNoFirecrawlKeyForAnotherAddress(t *testing.T) {

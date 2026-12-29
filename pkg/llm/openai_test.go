@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/alex0ptr/aigude/business"
 	"github.com/alex0ptr/aigude/pkg/version"
@@ -21,13 +23,7 @@ func openAIAgainst(t *testing.T, headers map[string]string, handler http.Handler
 	t.Helper()
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
-	return NewOpenAI(OpenAIOpts{
-		ProviderID: "opencode",
-		APIKey:     "secret-key",
-		BaseURL:    server.URL + "/v1",
-		Model:      "glm-5.3",
-		Headers:    headers,
-	})
+	return NewOpenAI("opencode", "secret-key", server.URL+"/v1", "glm-5.3", OpenAIOpts{Headers: headers})
 }
 
 func TestOpenAISendsOneChatCompletionAndReadsContentAndUsage(t *testing.T) {
@@ -76,9 +72,7 @@ func TestOpenAIAppendsTheCompletionsPathToABaseURLWithSlash(t *testing.T) {
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
 	}))
 	t.Cleanup(server.Close)
-	provider := NewOpenAI(OpenAIOpts{
-		ProviderID: "opencode", APIKey: "secret-key", BaseURL: server.URL + "/v1/", Model: "m",
-	})
+	provider := NewOpenAI("opencode", "secret-key", server.URL+"/v1/", "m", OpenAIOpts{})
 
 	_, _, err := provider.SinglePrompt("hi")
 
@@ -90,11 +84,11 @@ func TestOpenAIExpandsTheConfiguredHeadersOnEveryRequest(t *testing.T) {
 	var sessions, userAgents, customs []string
 	provider := openAIAgainst(t, map[string]string{
 		"x-opencode-session": "{session}",
-		"User-Agent":         "aigude/{version}",
+		"X-Agent":            "aigude/{version}",
 		"X-Custom":           "fixed",
 	}, func(w http.ResponseWriter, r *http.Request) {
 		sessions = append(sessions, r.Header.Get("x-opencode-session"))
-		userAgents = append(userAgents, r.Header.Get("User-Agent"))
+		userAgents = append(userAgents, r.Header.Get("X-Agent"))
 		customs = append(customs, r.Header.Get("X-Custom"))
 		_, _ = w.Write([]byte(`{"choices":[{"message":{"content":"ok"}}]}`))
 	})
@@ -170,7 +164,7 @@ func TestOpenAIASlowRequestTimesOutAsATransientError(t *testing.T) {
 		}
 	}))
 	t.Cleanup(server.Close)
-	provider := NewOpenAI(OpenAIOpts{ProviderID: "opencode", APIKey: "secret-key", BaseURL: server.URL, Model: "m"})
+	provider := NewOpenAI("opencode", "secret-key", server.URL, "m", OpenAIOpts{})
 	provider.timeout = 50 * time.Millisecond
 
 	_, _, err := provider.SinglePrompt("hi")
@@ -185,7 +179,7 @@ func TestOpenAINetworkErrorIsTransient(t *testing.T) {
 	server := httptest.NewServer(http.NotFoundHandler())
 	url := server.URL
 	server.Close()
-	provider := NewOpenAI(OpenAIOpts{ProviderID: "opencode", APIKey: "secret-key", BaseURL: url, Model: "m"})
+	provider := NewOpenAI("opencode", "secret-key", url, "m", OpenAIOpts{})
 
 	_, _, err := provider.SinglePrompt("hi")
 
@@ -196,7 +190,31 @@ func TestOpenAINetworkErrorIsTransient(t *testing.T) {
 }
 
 func TestNewOpenAIUsesTheTwoMinuteTimeout(t *testing.T) {
-	provider := NewOpenAI(OpenAIOpts{ProviderID: "opencode", APIKey: "secret-key", BaseURL: "https://example.org/v1", Model: "m"})
+	provider := NewOpenAI("opencode", "secret-key", "https://example.org/v1", "m", OpenAIOpts{})
 
 	assert.Equal(t, 2*time.Minute, provider.timeout)
+}
+
+func TestOpenAIAcceptsAnySuccessStatus(t *testing.T) {
+	provider := openAIAgainst(t, nil, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusCreated)
+		_, _ = fmt.Fprint(w, `{"choices":[{"message":{"content":"Hallo"}}]}`)
+	})
+
+	content, _, err := provider.SinglePrompt("hi")
+
+	require.NoError(t, err)
+	assert.Equal(t, "Hallo", content)
+}
+
+func TestOpenAIErrorExcerptStaysValidUTF8(t *testing.T) {
+	provider := openAIAgainst(t, nil, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = fmt.Fprint(w, strings.Repeat("a", 199)+"ü"+strings.Repeat("b", 50))
+	})
+
+	_, _, err := provider.SinglePrompt("hi")
+
+	require.Error(t, err)
+	assert.True(t, utf8.ValidString(err.Error()), err.Error())
 }

@@ -174,10 +174,8 @@ Settings apply to the whole service. The commented example is [hack/aigude.toml]
   `GEMINI_API_KEY` is needed. [hack/aigude.toml](hack/aigude.toml) describes the Provider fields (`id`, `kind`,
   `api_key_env`, `model`, and for kind `openai` its `base_url` and `headers`) and every key variable that must be
   set at startup.
-- A Provider of kind `openai` writes Scripts through any endpoint that speaks OpenAI Chat Completions: `base_url` is
-  its address including the version path, and `headers` are optional extra headers sent with every request. In a
-  header value `{session}` becomes a fresh random session id per Script request and `{version}` the service version.
-  [hack/aigude.toml](hack/aigude.toml) carries OpenCode Go as a commented example.
+- To write Scripts through an OpenAI-compatible endpoint, add a Provider of kind `openai` to `providers` in your
+  settings file. [hack/aigude.toml](hack/aigude.toml) carries OpenCode Go as a commented example.
 - `tts_service_tier` selects the Gemini service tier for speech: `flex` (the default) or `standard`.
   [hack/aigude.toml](hack/aigude.toml) describes the values and what they cost.
 
