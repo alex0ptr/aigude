@@ -131,7 +131,7 @@ flowchart LR
     P["Episode production"]
     P --> CR["ContentRepository"] --> RSS["RSS feeds"]
     P --> CW["Crawler"] --> FC["Firecrawl"]
-    P --> SW["ScriptWriter"] --> PR["Provider"] --> GM["Gemini or OpenAI-compatible"]
+    P --> SW["ScriptWriter"] --> PR["Provider"] --> GM["Gemini"]
     P --> TT["TTS"] --> GT["Gemini speech"]
     P --> AE["AudioEncoder"] --> FF["ffmpeg"]
     P --> ER["EpisodeRepository"] --> DB["SQLite"]
@@ -167,13 +167,10 @@ Settings apply to the whole service. The commented example is [hack/aigude.toml]
 - A key the service does not know is an error, and so is an invalid value. The message names the setting. Changes need
   a restart.
 - The API keys are not settings. A key in the settings file is rejected as an unknown key and the service does not
-  start, so they come from the environment only. `GEMINI_API_KEY` is always required, because speech runs on Gemini;
-  each Provider names the variable holding its own key with `api_key_env`.
-- `providers` and `default_provider` choose how Scripts are written. Each Provider has an id, a kind, the name of the
-  environment variable holding its key and its model, and `default_provider` names the one that writes Scripts. A
-  fresh installation defaults to one Gemini Provider that uses `GEMINI_API_KEY` and `gemini-flash-latest`. The
-  Providers come from the settings file only, not from an environment variable or a flag, and every key variable
-  must be set when the service starts. [hack/aigude.toml](hack/aigude.toml) describes the fields.
+  start, so they come from the environment only. `GEMINI_API_KEY` is always required, because speech runs on Gemini.
+- `providers` and `default_provider` choose how Scripts are written and come from the settings file only.
+  [hack/aigude.toml](hack/aigude.toml) describes the Provider fields and every key variable that must be set at
+  startup.
 - `tts_service_tier` selects the Gemini service tier for speech. [hack/aigude.toml](hack/aigude.toml) describes the
   values and what they cost.
 

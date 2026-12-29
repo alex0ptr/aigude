@@ -32,8 +32,10 @@ func newServeCommand() *cobra.Command {
 		Long: "Start the web service.\n\n" +
 			"Settings precedence, lowest to highest: built-in defaults, settings file,\n" +
 			"environment variables prefixed " + settings.EnvPrefix + "_ (for example " + settings.EnvPrefix + "_LISTEN_ADDR), flags.\n" +
-			"The API keys GEMINI_API_KEY and FIRECRAWL_API_KEY are read from the environment only;\n" +
-			"FIRECRAWL_API_KEY is optional when firecrawl_url points to a Firecrawl of your own.",
+			"The API keys are read from the environment only: GEMINI_API_KEY for speech,\n" +
+			"FIRECRAWL_API_KEY for the hosted Firecrawl, and the variable each Provider names\n" +
+			"with api_key_env. FIRECRAWL_API_KEY is optional when firecrawl_url points to a\n" +
+			"Firecrawl of your own.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			err := runServe(cmd)
@@ -65,16 +67,12 @@ func runServe(cmd *cobra.Command) error {
 	slog.Info("Settings loaded", "listenAddr", cfg.ListenAddr, "usersDir", cfg.UsersDir, "dataDir", cfg.DataDir)
 
 	secrets := settings.SecretsFromEnv()
-	if secrets.GeminiAPIKey == "" {
-		return errors.New("GEMINI_API_KEY is not set; it is read from the environment only")
+	if err := checkAPIKeys(cfg, secrets); err != nil {
+		return err
 	}
 	writers, err := scriptWriters(cfg)
 	if err != nil {
 		return err
-	}
-	if secrets.FirecrawlAPIKey == "" && isHostedFirecrawl(cfg.FirecrawlURL) {
-		return errors.New("FIRECRAWL_API_KEY is not set; it is read from the environment only; " +
-			"it is optional only for a Firecrawl of your own (setting firecrawl_url)")
 	}
 	slog.Info("Creating speech client", "ttsModel", cfg.TTSModel)
 	tts, err := llm.NewGeminiTTS(secrets.GeminiAPIKey, llm.ServiceTier(cfg.TTSServiceTier))
@@ -95,19 +93,38 @@ func runServe(cmd *cobra.Command) error {
 	return svc.Run(ctx)
 }
 
-// scriptWriters builds one ScriptWriter per configured Provider. Every Provider's API key variable must hold a key;
-// the key itself is read from the environment and stays out of the settings.
+// checkAPIKeys checks that GEMINI_API_KEY, every Provider's api_key_env and, for the hosted Firecrawl,
+// FIRECRAWL_API_KEY are set, before any client is built. The keys are read from the environment and stay out of the
+// settings.
+func checkAPIKeys(cfg settings.Settings, secrets settings.Secrets) error {
+	if secrets.GeminiAPIKey == "" {
+		for _, p := range cfg.Providers {
+			if p.APIKeyEnv == "GEMINI_API_KEY" {
+				return fmt.Errorf("provider %q: GEMINI_API_KEY is not set; it is read from the environment only", p.ID)
+			}
+		}
+		return errors.New("GEMINI_API_KEY is not set; it is read from the environment only")
+	}
+	for _, p := range cfg.Providers {
+		if os.Getenv(p.APIKeyEnv) == "" {
+			return fmt.Errorf("provider %q: %s is not set; it is read from the environment only", p.ID, p.APIKeyEnv)
+		}
+	}
+	if secrets.FirecrawlAPIKey == "" && isHostedFirecrawl(cfg.FirecrawlURL) {
+		return errors.New("FIRECRAWL_API_KEY is not set; it is read from the environment only; " +
+			"it is optional only for a Firecrawl of your own (setting firecrawl_url)")
+	}
+	return nil
+}
+
+// scriptWriters builds one ScriptWriter per configured Provider; checkAPIKeys has checked the keys.
 func scriptWriters(cfg settings.Settings) (map[string]business.ScriptWriter, error) {
 	writers := make(map[string]business.ScriptWriter, len(cfg.Providers))
 	for _, p := range cfg.Providers {
-		key := os.Getenv(p.APIKeyEnv)
-		if key == "" {
-			return nil, fmt.Errorf("provider %q: %s is not set; it is read from the environment only", p.ID, p.APIKeyEnv)
-		}
 		switch p.Kind {
 		case settings.ProviderKindGemini:
 			slog.Info("Creating script provider", "provider", p.ID, "kind", p.Kind, "model", p.Model)
-			gemini, err := llm.NewGemini(key, p.Model)
+			gemini, err := llm.NewGemini(os.Getenv(p.APIKeyEnv), p.Model)
 			if err != nil {
 				return nil, fmt.Errorf("provider %q: %w", p.ID, err)
 			}

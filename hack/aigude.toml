@@ -11,8 +11,9 @@
 # A key that is not listed here is an error, so typos do not go unnoticed.
 # Changes need a restart.
 #
-# API keys are NOT settings. GEMINI_API_KEY and FIRECRAWL_API_KEY come from
-# the environment only; putting them in this file makes the service refuse to
+# API keys are NOT settings. GEMINI_API_KEY for speech, FIRECRAWL_API_KEY for
+# the hosted Firecrawl and every api_key_env a Provider names come from the
+# environment only; putting them in this file makes the service refuse to
 # start. FIRECRAWL_API_KEY is required for the hosted Firecrawl only, see
 # firecrawl_url.
 
@@ -55,13 +56,12 @@ crawl_cache_ttl = "240h"
 # the key is then optional and only sent when set.
 firecrawl_url = "https://api.firecrawl.dev"
 
-# The Provider that writes the Scripts of CastProfiles that name none. A
-# CastProfile can name its own Provider with provider in its User Config.
+# The Provider that writes the Scripts.
 default_provider = "gemini"
 
-# Providers are the configured ways of writing Scripts; see the [[providers]]
-# at the end of this file. A kind "openai" Provider also needs its base_url and
-# can set extra headers.
+# Providers are the configured ways of writing Scripts; see the [[providers]] at
+# the end of this file. Providers come from this file only, not from an
+# environment variable or a flag.
 
 # The Gemini model that speaks the Script. A CastProfile can name its own
 # speaking model with tts_model in its User Config. The model is not checked in
@@ -87,11 +87,9 @@ section_pause = "1s"
 episode_retention = "720h"
 
 # Providers are the configured ways of writing Scripts. Each has an id, a kind
-# ("gemini" or "openai" for any OpenAI-compatible endpoint), the name of the
-# environment variable holding its API key and the model that writes Scripts.
-# A kind "openai" Provider also needs its base_url, including the version path.
-# The Providers come from this file only, not from an environment variable or a
-# flag. Every API key variable must be set when the service starts.
+# ("gemini"), the name of the environment variable holding its API key and the
+# model that writes Scripts. Every key variable must be set when the service
+# starts.
 [[providers]]
 id = "gemini"
 kind = "gemini"

@@ -140,14 +140,36 @@ func TestInvalidValuesAreRejectedWithTheNameOfTheSetting(t *testing.T) {
 		"tts_service_tier empty":        `tts_service_tier = ""`,
 		"tts_service_tier priority":     `tts_service_tier = "priority"`,
 	}
+	providerInError := map[string]string{
+		"providers empty id":       "providers[0]",
+		"providers duplicate id":   `"same"`,
+		"providers unknown kind":   `providers["x"]`,
+		"providers missing key":    `providers["x"]`,
+		"providers missing model":  `providers["x"]`,
+		"providers missing base":   `providers["x"]`,
+		"providers headers gemini": `providers["x"]`,
+		"providers unknown key":    `providers["x"]`,
+	}
 	for key, line := range tests {
 		t.Run(key, func(t *testing.T) {
 			_, err := Load(LoadOptions{File: writeSettingsFile(t, line)})
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), strings.Fields(key)[0])
+			if want, ok := providerInError[key]; ok {
+				assert.Contains(t, err.Error(), want)
+			}
 		})
 	}
+}
+
+func TestProvidersDoNotComeFromTheEnvironment(t *testing.T) {
+	t.Setenv("AIGUDE_PROVIDERS", "not a list")
+
+	got, err := Load(LoadOptions{File: writeSettingsFile(t, `listen_addr = "0.0.0.0:9000"`)})
+
+	require.NoError(t, err)
+	assert.Equal(t, Defaults().Providers, got.Providers)
 }
 
 func TestSettingsFileDefinesTheProviders(t *testing.T) {

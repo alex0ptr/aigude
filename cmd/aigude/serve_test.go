@@ -51,10 +51,18 @@ func TestServeRefusesToStartWhenAProviderKeyIsMissing(t *testing.T) {
 	if !audio.Available() {
 		t.Skip("ffmpeg not found on PATH")
 	}
-	dir := t.TempDir()
-	t.Chdir(dir)
-	settingsFile := filepath.Join(dir, "aigude.toml")
-	require.NoError(t, os.WriteFile(settingsFile, []byte(`
+	tests := map[string]struct {
+		config       string
+		geminiKey    string
+		opencodeKey  string
+		wantProvider string
+		wantVariable string
+	}{
+		"the default Provider": {
+			geminiKey: "", wantProvider: "gemini", wantVariable: "GEMINI_API_KEY",
+		},
+		"another Provider": {
+			config: `
 default_provider = "gemini"
 
 [[providers]]
@@ -68,17 +76,28 @@ id = "opencode"
 kind = "gemini"
 api_key_env = "OPENCODE_API_KEY"
 model = "glm-5.3"
-`), 0o600))
-	t.Setenv("GEMINI_API_KEY", "a-gemini-key")
-	t.Setenv("OPENCODE_API_KEY", "")
-	cmd := newRootCommand()
-	cmd.SetArgs([]string{"serve"})
+`,
+			geminiKey: "a-gemini-key", opencodeKey: "", wantProvider: "opencode", wantVariable: "OPENCODE_API_KEY",
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Chdir(t.TempDir())
+			if tt.config != "" {
+				require.NoError(t, os.WriteFile("aigude.toml", []byte(tt.config), 0o600))
+			}
+			t.Setenv("GEMINI_API_KEY", tt.geminiKey)
+			t.Setenv("OPENCODE_API_KEY", tt.opencodeKey)
+			cmd := newRootCommand()
+			cmd.SetArgs([]string{"serve"})
 
-	err := cmd.Execute()
+			err := cmd.Execute()
 
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "opencode")
-	assert.Contains(t, err.Error(), "OPENCODE_API_KEY")
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantProvider)
+			assert.Contains(t, err.Error(), tt.wantVariable)
+		})
+	}
 }
 
 func TestServeNeedsNoFirecrawlKeyForAnotherAddress(t *testing.T) {

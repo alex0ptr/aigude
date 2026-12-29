@@ -41,7 +41,7 @@ const (
 // Provider is a configured way of writing Scripts: a kind, the name of the environment variable holding its key, a
 // model and, for an OpenAI-compatible endpoint, its address and optional extra headers.
 type Provider struct {
-	// ID identifies the Provider in default_provider and in a CastProfile.
+	// ID identifies the Provider in default_provider.
 	ID string `mapstructure:"id"`
 	// Kind is ProviderKindGemini or ProviderKindOpenAI.
 	Kind string `mapstructure:"kind"`
@@ -82,7 +82,7 @@ type Settings struct {
 	FirecrawlURL string `mapstructure:"firecrawl_url"`
 	// Providers are the configured ways of writing Scripts; they come from the settings file only.
 	Providers []Provider `mapstructure:"providers"`
-	// DefaultProvider names the Provider that writes the Scripts of CastProfiles that name none.
+	// DefaultProvider names the Provider that writes Scripts.
 	DefaultProvider string `mapstructure:"default_provider"`
 	// TTSModel is the Gemini model that speaks the Script unless a CastProfile names another (tts_model in the User
 	// Config); it is not checked before the first request.
@@ -142,16 +142,6 @@ func Load(opts LoadOptions) (Settings, error) {
 		known[key] = true
 	}
 
-	v.SetEnvPrefix(EnvPrefix)
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
-	v.AutomaticEnv()
-
-	if opts.Flags != nil {
-		if err := bindFlags(v, opts.Flags, known); err != nil {
-			return Settings{}, err
-		}
-	}
-
 	if opts.File != "" {
 		v.SetConfigFile(opts.File)
 		slog.Debug("Reading settings file", "file", opts.File)
@@ -163,8 +153,21 @@ func Load(opts LoadOptions) (Settings, error) {
 			return Settings{}, fmt.Errorf("settings file %s: unknown key(s): %s (API keys belong in the environment, not in a file)",
 				opts.File, strings.Join(unknown, ", "))
 		}
-		if err := checkProviderKeys(v); err != nil {
+		if err := checkProviderFields(v); err != nil {
 			return Settings{}, fmt.Errorf("settings file %s: %w", opts.File, err)
+		}
+	}
+
+	// Providers are taken from the file or the defaults before the environment is bound: binding it would let
+	// AIGUDE_PROVIDERS override or break the list.
+	v.Set("providers", v.Get("providers"))
+	v.SetEnvPrefix(EnvPrefix)
+	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_", "-", "_"))
+	v.AutomaticEnv()
+
+	if opts.Flags != nil {
+		if err := bindFlags(v, opts.Flags, known); err != nil {
+			return Settings{}, err
 		}
 	}
 
@@ -222,7 +225,7 @@ func NewFlagSet() *pflag.FlagSet {
 	fs.Int(flagName("article_char_limit"), d.ArticleCharLimit, "characters of one article handed to the language model")
 	fs.Duration(flagName("crawl_cache_ttl"), d.CrawlCacheTTL, "how long a retrieved page is served from the cache")
 	fs.String(flagName("firecrawl_url"), d.FirecrawlURL, "address of the Firecrawl API (FIRECRAWL_API_KEY is required for the hosted default only)")
-	fs.String(flagName("default_provider"), d.DefaultProvider, "Provider that writes the Scripts of CastProfiles that name none")
+	fs.String(flagName("default_provider"), d.DefaultProvider, "Provider that writes the Scripts")
 	fs.String(flagName("tts_model"), d.TTSModel, "Gemini model that speaks the Script unless a CastProfile names another")
 	fs.String(flagName("tts_service_tier"), d.TTSServiceTier, "Gemini service tier for speech: flex or standard")
 	fs.Duration(flagName("scheduler_max_sleep"), d.SchedulerMaxSleep, "longest scheduler sleep before re-checking the clock")
@@ -231,9 +234,8 @@ func NewFlagSet() *pflag.FlagSet {
 	return fs
 }
 
-// checkProviderKeys rejects keys inside a Provider entry that are not fields of Provider. The top-level settings file
-// check does not see them, because providers is a list of tables.
-func checkProviderKeys(v *viper.Viper) error {
+// checkProviderFields rejects fields inside a Provider entry that are not fields of Provider.
+func checkProviderFields(v *viper.Viper) error {
 	var entries []any
 	switch p := v.Get("providers").(type) {
 	case []any:
@@ -328,7 +330,7 @@ func (s Settings) validate() error {
 	if s.CrawlCacheTTL <= 0 {
 		errs = append(errs, fmt.Errorf("crawl_cache_ttl must be positive, got %s", s.CrawlCacheTTL))
 	}
-	if u, err := url.Parse(s.FirecrawlURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+	if !validHTTPURL(s.FirecrawlURL) {
 		errs = append(errs, fmt.Errorf("firecrawl_url %q must be an http or https address", s.FirecrawlURL))
 	}
 	if s.TTSModel == "" {
@@ -381,7 +383,7 @@ func (s Settings) validateProviders() []error {
 		case ProviderKindOpenAI:
 			if p.BaseURL == "" {
 				errs = append(errs, fmt.Errorf("%s: base_url is required for kind %q", name, ProviderKindOpenAI))
-			} else if u, err := url.Parse(p.BaseURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+			} else if !validHTTPURL(p.BaseURL) {
 				errs = append(errs, fmt.Errorf("%s: base_url %q must be an http or https address", name, p.BaseURL))
 			}
 		case ProviderKindGemini:
@@ -394,6 +396,12 @@ func (s Settings) validateProviders() []error {
 		errs = append(errs, fmt.Errorf("default_provider %q names no configured Provider", s.DefaultProvider))
 	}
 	return errs
+}
+
+// validHTTPURL tells whether the address is an http or https address with a host.
+func validHTTPURL(address string) bool {
+	u, err := url.Parse(address)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
 }
 
 // Secrets are the API keys of the external services. They are read from the

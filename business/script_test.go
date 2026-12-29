@@ -115,50 +115,48 @@ func TestTheDefaultProviderWritesTheScript(t *testing.T) {
 	assert.Zero(t, otherWriter.calls, "no other Provider is asked")
 }
 
-func TestTransientScriptErrorsAreRetriedWithTheShortWaits(t *testing.T) {
-	writer := &flakyWriter{script: Script{Title: "T"}, errs: []error{transient, transient}}
-	var slept []time.Duration
-	episodes, _, profile := scriptEpisodes(map[string]ScriptWriter{"opencode": writer}, "opencode", &slept)
+func TestScriptErrorsAreRetriedWithTheShortWaitsOrFailNamingTheProvider(t *testing.T) {
+	tests := []struct {
+		name      string
+		errs      []error
+		wantCalls int
+		wantSlept []time.Duration
+		wantErr   string
+	}{
+		{"transient failures are retried then succeed", []error{transient, transient}, retryAttempts,
+			[]time.Duration{initialWait, 2 * initialWait}, ""},
+		{"three transient failures fail the Episode", []error{transient, transient, transient}, retryAttempts,
+			[]time.Duration{initialWait, 2 * initialWait}, "rate limited"},
+		{"a permanent error fails at once", []error{errors.New("model does not exist")}, 1, nil, "model does not exist"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			writer := &flakyWriter{script: Script{Title: "T", Sections: []Section{{Heading: "H", Body: "1"}}}, errs: tt.errs}
+			otherWriter := &fakeWriter{script: Script{Title: "Vom Anderen"}}
+			var slept []time.Duration
+			episodes, repository, profile := scriptEpisodes(
+				map[string]ScriptWriter{"opencode": writer, "gemini": otherWriter}, "opencode", &slept)
 
-	script, _, err := episodes.GenerateScript(profile, twoItems())
+			_, err := episodes.Create(User{ID: "alex"}, profile)
 
-	require.NoError(t, err)
-	assert.Equal(t, "T", script.Title)
-	assert.Equal(t, retryAttempts, writer.calls)
-	assert.Equal(t, []time.Duration{initialWait, 2 * initialWait}, slept)
-}
-
-func TestThreeTransientScriptErrorsFailTheEpisodeNamingTheProvider(t *testing.T) {
-	writer := &flakyWriter{errs: []error{transient, transient, transient}}
-	otherWriter := &fakeWriter{script: Script{Title: "Vom Anderen"}}
-	var slept []time.Duration
-	episodes, repository, profile := scriptEpisodes(
-		map[string]ScriptWriter{"opencode": writer, "gemini": otherWriter}, "opencode", &slept)
-
-	_, err := episodes.Create(User{ID: "alex"}, profile)
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "opencode")
-	assert.Equal(t, retryAttempts, writer.calls)
-	assert.Equal(t, []time.Duration{initialWait, 2 * initialWait}, slept)
-	assert.Zero(t, otherWriter.calls, "there is no fallback to another Provider")
-	require.Len(t, repository.failed, 1)
-	assert.Contains(t, repository.failures[0], "opencode")
-}
-
-func TestAPermanentScriptErrorFailsTheEpisodeAtOnceNamingTheProvider(t *testing.T) {
-	writer := &flakyWriter{errs: []error{errors.New("model does not exist")}}
-	var slept []time.Duration
-	episodes, repository, profile := scriptEpisodes(map[string]ScriptWriter{"opencode": writer}, "opencode", &slept)
-
-	_, err := episodes.Create(User{ID: "alex"}, profile)
-
-	require.ErrorContains(t, err, "model does not exist")
-	assert.Contains(t, err.Error(), "opencode")
-	assert.Equal(t, 1, writer.calls, "a permanent error is not tried again")
-	assert.Empty(t, slept)
-	require.Len(t, repository.failed, 1)
-	assert.Contains(t, repository.failures[0], "opencode")
+			assert.Equal(t, tt.wantCalls, writer.calls)
+			assert.Equal(t, tt.wantSlept, slept)
+			assert.Zero(t, otherWriter.calls, "no other Provider is asked")
+			if tt.wantErr == "" {
+				require.NoError(t, err)
+				require.Len(t, repository.saved, 1)
+				assert.Equal(t, "T", repository.saved[0].Script.Title)
+				assert.Empty(t, repository.failed)
+				return
+			}
+			require.ErrorContains(t, err, tt.wantErr)
+			assert.Contains(t, err.Error(), "opencode")
+			require.Len(t, repository.failed, 1)
+			assert.Contains(t, repository.failures[0], "opencode")
+			assert.Contains(t, repository.failures[0], tt.wantErr)
+			assert.Empty(t, repository.saved)
+		})
+	}
 }
 
 func TestSourceNumbersOutsideTheContentItemsAreDropped(t *testing.T) {

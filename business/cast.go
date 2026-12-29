@@ -110,8 +110,7 @@ var ErrNoNewContent = errors.New("no unused content in the window")
 
 // Episodes provides the central usecases for producing Episodes from the Subscriptions of a CastProfile.
 type Episodes struct {
-	// writers hold one ScriptWriter per Provider id; defaultProvider names the one that writes Scripts of CastProfiles
-	// that name none.
+	// writers hold one ScriptWriter per Provider id; defaultProvider names the Provider that writes Scripts.
 	writers         map[string]ScriptWriter
 	defaultProvider string
 	tts             TTS
@@ -126,9 +125,8 @@ type Episodes struct {
 }
 
 // NewEpisodes creates the usecases of producing Episodes. writers holds one ScriptWriter per Provider id and
-// defaultProvider names the one that writes Scripts of CastProfiles that name none. tts speaks the Sections of a
-// Script and the encoder turns the joined speech into the audio file with the Chapters in it, which the repository
-// keeps. The clock tells today's date, taken in the location, for the prompt and the creation time of Episodes. The
+// defaultProvider names the Provider that writes Scripts. tts speaks the Sections of a Script and the encoder turns
+// the joined speech into the audio file with the Chapters in it, which the repository keeps. The clock tells today's date, taken in the location, for the prompt and the creation time of Episodes. The
 // voice is the one a CastProfile without its own is spoken in, wordBudget the word budget handed to the
 // language model, contentCharLimit the number of characters of one Content item that go into the prompt, and
 // sectionPause the silence between two Sections.
@@ -311,9 +309,6 @@ func (e *Episodes) GenerateScript(profile CastProfile, contents []Content) (Scri
 	}
 	system := renderSystemPrompt(systemPrompt, languageName(profile.Voice.Or(e.voice).Language), wordBudget, e.clock.Now().In(e.location))
 	writer := e.writers[e.defaultProvider]
-	if writer == nil {
-		return Script{}, nil, fmt.Errorf("failed to generate script: provider %q has no writer", e.defaultProvider)
-	}
 	slog.Debug("Asking the script writer", "provider", e.defaultProvider, "systemLength", len(system), "styleLength", len(userPrompt))
 	script, usage, err := retryTransient(e.clock, "writing the script", defaultRetryWaits, func() (Script, Usage, error) {
 		return writer.WriteScript(system, userPrompt, contents)
