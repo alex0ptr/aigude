@@ -16,7 +16,7 @@ import (
 // watchedStore opens a Store on dir and follows it until the test ends.
 func watchedStore(t *testing.T, dir string) *userconfig.Store {
 	t.Helper()
-	store, err := userconfig.Open(dir)
+	store, err := userconfig.Open(dir, []string{"gemini"})
 	require.NoError(t, err)
 	ctx, cancel := context.WithCancel(context.Background())
 	done, err := store.Watch(ctx)
@@ -46,7 +46,7 @@ func expectSignal(t *testing.T, ch <-chan struct{}, what string) {
 func TestOpenFailsOnAnInvalidFile(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"alex.toml": minimal + "colour = \"blue\"\n"})
 
-	_, err := userconfig.Open(dir)
+	_, err := userconfig.Open(dir, []string{"gemini"})
 
 	var problems userconfig.Problems
 	require.ErrorAs(t, err, &problems)
@@ -195,7 +195,7 @@ func TestANewFileThatSortsEarlierCannotPushOutTheUserWhoHasTheIdAlready(t *testi
 
 func TestReloadKeepsTheCurrentConfigWhenTheFolderCannotBeRead(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"alex.toml": minimal})
-	store, err := userconfig.Open(dir)
+	store, err := userconfig.Open(dir, []string{"gemini"})
 	require.NoError(t, err)
 
 	require.NoError(t, os.RemoveAll(dir))
@@ -207,11 +207,27 @@ func TestReloadKeepsTheCurrentConfigWhenTheFolderCannotBeRead(t *testing.T) {
 
 func TestWatchFailsWhenTheFolderIsGone(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"alex.toml": minimal})
-	store, err := userconfig.Open(dir)
+	store, err := userconfig.Open(dir, []string{"gemini"})
 	require.NoError(t, err)
 	require.NoError(t, os.RemoveAll(dir))
 
 	_, err = store.Watch(context.Background())
 
 	require.Error(t, err)
+}
+
+func TestAnUnknownProviderKeepsTheLastValidUserAndIsReportedAtItsKey(t *testing.T) {
+	dir := writeFiles(t, map[string]string{"alex.toml": minimal})
+	store := watchedStore(t, dir)
+
+	writeFile(t, dir, "alex.toml", inProfile("provider = \"opencode\"\n"))
+	store.Reload()
+
+	alex, ok := store.Snapshot().User("alex")
+	require.True(t, ok, "the last valid setup stays in force")
+	assert.Equal(t, "Alex", alex.DisplayName)
+	require.Len(t, store.Snapshot().Problems(), 1)
+	problem := store.Snapshot().Problems()[0]
+	assert.Equal(t, 8, problem.Line, "the problem sits at the provider key")
+	assert.Contains(t, problem.Message, `provider "opencode"`)
 }

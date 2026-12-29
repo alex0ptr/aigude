@@ -115,6 +115,21 @@ func TestTheDefaultProviderWritesTheScript(t *testing.T) {
 	assert.Zero(t, otherWriter.calls, "no other Provider is asked")
 }
 
+func TestACastProfileProviderWritesItsScript(t *testing.T) {
+	defaultWriter := &fakeWriter{script: Script{Title: "Vom Default"}}
+	ownWriter := &fakeWriter{script: Script{Title: "Vom Eigenen"}}
+	var slept []time.Duration
+	episodes, _, profile := scriptEpisodes(map[string]ScriptWriter{"opencode": defaultWriter, "gemini": ownWriter}, "opencode", &slept)
+	profile.Provider = "gemini"
+
+	script, _, err := episodes.GenerateScript(profile, twoItems())
+
+	require.NoError(t, err)
+	assert.Equal(t, "Vom Eigenen", script.Title)
+	assert.Equal(t, 1, ownWriter.calls)
+	assert.Zero(t, defaultWriter.calls, "the default Provider is not asked")
+}
+
 func TestScriptErrorsAreRetriedWithTheShortWaitsOrFailNamingTheProvider(t *testing.T) {
 	tests := []struct {
 		name      string

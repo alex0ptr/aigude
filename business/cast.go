@@ -308,16 +308,20 @@ func (e *Episodes) GenerateScript(profile CastProfile, contents []Content) (Scri
 		wordBudget = profile.WordBudget
 	}
 	system := renderSystemPrompt(systemPrompt, languageName(profile.Voice.Or(e.voice).Language), wordBudget, e.clock.Now().In(e.location))
-	writer := e.writers[e.defaultProvider]
-	if writer == nil {
-		return Script{}, nil, fmt.Errorf("failed to generate script: provider %q has no writer", e.defaultProvider)
+	provider := e.defaultProvider
+	if profile.Provider != "" {
+		provider = profile.Provider
 	}
-	slog.Debug("Asking the script writer", "provider", e.defaultProvider, "systemLength", len(system), "styleLength", len(userPrompt))
+	writer := e.writers[provider]
+	if writer == nil {
+		return Script{}, nil, fmt.Errorf("failed to generate script: provider %q has no writer", provider)
+	}
+	slog.Debug("Asking the script writer", "provider", provider, "systemLength", len(system), "styleLength", len(userPrompt))
 	script, usage, err := retryTransient(e.clock, "writing the script", defaultRetryWaits, func() (Script, Usage, error) {
 		return writer.WriteScript(system, userPrompt, contents)
 	})
 	if err != nil {
-		return Script{}, usage, fmt.Errorf("failed to generate script with provider %q: %w", e.defaultProvider, err)
+		return Script{}, usage, fmt.Errorf("failed to generate script with provider %q: %w", provider, err)
 	}
 
 	script = dropUnknownSources(script, len(contents))

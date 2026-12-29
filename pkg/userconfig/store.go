@@ -27,8 +27,9 @@ const reloadDelay = 50 * time.Millisecond
 // A file that turns invalid leaves its User in place with the last valid setup
 // of that file; the problem is reported through Snapshot.Problems. A file that disappears takes its User with it.
 type Store struct {
-	dir     string
-	current atomic.Pointer[Snapshot]
+	dir       string
+	providers []string
+	current   atomic.Pointer[Snapshot]
 
 	mu          sync.Mutex
 	lastValid   map[string]User
@@ -36,14 +37,14 @@ type Store struct {
 	nextSubID   int
 }
 
-// Open reads dir like LoadDir does and fails with Problems when any file is
-// invalid. This is the strict start; after it, reloads are forgiving.
-func Open(dir string) (*Store, error) {
-	snapshot, userByFile, err := loadStrict(dir)
+// Open reads dir like LoadDir does, checking a CastProfile's provider against the given Provider ids, and fails with
+// Problems when any file is invalid. This is the strict start; after it, reloads are forgiving.
+func Open(dir string, providers []string) (*Store, error) {
+	snapshot, userByFile, err := loadStrict(dir, providers)
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{dir: dir, lastValid: userByFile, subscribers: map[int]chan struct{}{}}
+	s := &Store{dir: dir, providers: providers, lastValid: userByFile, subscribers: map[int]chan struct{}{}}
 	s.current.Store(snapshot)
 	slog.Info("User Config loaded", "dir", dir, "users", len(snapshot.Users()))
 	return s, nil
@@ -84,7 +85,7 @@ func (s *Store) Reload() {
 
 // reloadLocked is Reload for a caller that holds the lock.
 func (s *Store) reloadLocked() {
-	results, err := readFiles(s.dir)
+	results, err := readFiles(s.dir, s.providers)
 	if err != nil {
 		slog.Error("Reloading User Config failed, keeping the current one", "error", err)
 		return

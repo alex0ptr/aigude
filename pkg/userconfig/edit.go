@@ -90,11 +90,11 @@ func (s *Store) Save(userID, text, baseHash string) error {
 
 // check validates the text as the content of the file, among the other files, and returns the problems found in it.
 func (s *Store) check(path, userID string, text []byte) Problems {
-	results, err := readFiles(s.dir)
+	results, err := readFiles(s.dir, s.providers)
 	if err != nil {
 		return Problems{{File: path, Message: err.Error()}}
 	}
-	parsedText, problems := parseFile(path, text)
+	parsedText, problems := parseFile(path, text, s.providers)
 	if len(problems) == 0 && parsedText.user.ID != userID {
 		problems = Problems{{File: path, Line: parsedText.idPos.line, Column: parsedText.idPos.column,
 			Message: fmt.Sprintf("the User Id %q cannot be changed here, the file belongs to %q", parsedText.user.ID, userID)}}

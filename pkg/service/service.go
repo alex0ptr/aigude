@@ -66,7 +66,7 @@ func New(s settings.Settings, writers map[string]business.ScriptWriter, tts busi
 	}
 
 	slog.Debug("Loading User Config", "usersDir", s.UsersDir)
-	store, err := userconfig.Open(s.UsersDir)
+	store, err := userconfig.Open(s.UsersDir, s.ProviderIDs())
 	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("cannot start: %w", err)

@@ -98,6 +98,15 @@ type Settings struct {
 	EpisodeRetention time.Duration `mapstructure:"episode_retention"`
 }
 
+// ProviderIDs returns the Ids of the configured Providers, in the order they are listed.
+func (s Settings) ProviderIDs() []string {
+	ids := make([]string, 0, len(s.Providers))
+	for _, p := range s.Providers {
+		ids = append(ids, p.ID)
+	}
+	return ids
+}
+
 // Defaults returns the built-in value of every setting.
 func Defaults() Settings {
 	return Settings{

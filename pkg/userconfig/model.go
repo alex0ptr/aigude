@@ -66,6 +66,9 @@ type CastProfile struct {
 	WordBudget int
 	// Prompt replaces the default style prompt when not empty.
 	Prompt string
+	// Provider names the Provider that writes the Scripts of the CastProfile; empty means the service's
+	// default_provider.
+	Provider string
 	// Language, Voice and TTSModel override the service defaults when not empty.
 	Language string
 	Voice    string

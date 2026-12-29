@@ -13,15 +13,16 @@ import (
 // LoadDir reads every .toml file directly in dir as the User Config of one
 // User. Subfolders, hidden files and editor leftovers (anything not ending in
 // .toml) are ignored. All files are checked and all problems returned
-// together as Problems; the result is all or nothing.
-func LoadDir(dir string) (*Snapshot, error) {
-	snapshot, _, err := loadStrict(dir)
+// together as Problems; the result is all or nothing. providers are the Ids of the configured Providers, against
+// which a CastProfile's provider is checked.
+func LoadDir(dir string, providers []string) (*Snapshot, error) {
+	snapshot, _, err := loadStrict(dir, providers)
 	return snapshot, err
 }
 
 // loadStrict is LoadDir that also returns the User each file contributes.
-func loadStrict(dir string) (*Snapshot, map[string]User, error) {
-	results, err := readFiles(dir)
+func loadStrict(dir string, providers []string) (*Snapshot, map[string]User, error) {
+	results, err := readFiles(dir, providers)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -41,7 +42,7 @@ type fileResult struct {
 }
 
 // readFiles reads and parses every config file of dir, ordered by file name.
-func readFiles(dir string) ([]fileResult, error) {
+func readFiles(dir string, providers []string) ([]fileResult, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("users folder %s: %w", dir, err)
@@ -64,7 +65,7 @@ func readFiles(dir string) ([]fileResult, error) {
 			results = append(results, fileResult{path: path, problems: Problems{{File: path, Message: err.Error()}}})
 			continue
 		}
-		parsed, problems := parseFile(path, data)
+		parsed, problems := parseFile(path, data, providers)
 		if len(problems) > 0 {
 			slog.Debug("User Config file has problems", "file", path, "problems", len(problems))
 		}

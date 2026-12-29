@@ -22,6 +22,7 @@ display_name = "Alex"
 display_name = "Morning briefing"
 max_lookback = "24h"
 prompt = "Be brief."
+provider = "opencode"
 language = "en-US"
 voice = "Kore"
 tts_model = "gemini-3.8-flash-lite-tts"
@@ -67,7 +68,7 @@ func writeFiles(t *testing.T, files map[string]string) string {
 func TestLoadDirReadsAUsersSubscriptionsAndCastProfiles(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"whatever-name.toml": alexConfig})
 
-	snapshot, err := userconfig.LoadDir(dir)
+	snapshot, err := userconfig.LoadDir(dir, []string{"gemini", "opencode"})
 
 	require.NoError(t, err)
 	users := snapshot.Users()
@@ -87,6 +88,7 @@ func TestLoadDirReadsAUsersSubscriptionsAndCastProfiles(t *testing.T) {
 	assert.Equal(t, "tagesschau", morning.Subscriptions[1].ID)
 	assert.Equal(t, 24*time.Hour, morning.MaxLookback)
 	assert.Equal(t, "Be brief.", morning.Prompt)
+	assert.Equal(t, "opencode", morning.Provider)
 	assert.Equal(t, "en-US", morning.Language)
 	assert.Equal(t, "Kore", morning.Voice)
 	assert.Equal(t, "gemini-3.8-flash-lite-tts", morning.TTSModel)
@@ -103,6 +105,7 @@ func TestLoadDirReadsAUsersSubscriptionsAndCastProfiles(t *testing.T) {
 	assert.Equal(t, 72*time.Hour, evening.MaxLookback)
 	assert.Zero(t, evening.WordBudget, "a CastProfile without a word_budget takes the service's")
 	assert.Empty(t, evening.TTSModel, "a CastProfile without a tts_model takes the service's")
+	assert.Empty(t, evening.Provider, "a CastProfile without a provider takes the service's")
 	require.Len(t, evening.Subscriptions, 1)
 	assert.Equal(t, "heise evening", evening.Subscriptions[0].DisplayName, "the same Id in another CastProfile is a Subscription of its own")
 	assert.Empty(t, evening.Schedules)
@@ -154,6 +157,8 @@ func TestLoadDirReportsEveryMistakeWithFileLineAndColumn(t *testing.T) {
 		{"word budget of zero", "a.toml", inProfile("word_budget = 0\n"), 8, 1, `word_budget 0, which must be greater than zero`},
 		{"negative word budget", "a.toml", inProfile("word_budget = -1\n"), 8, 1, `word_budget -1, which must be greater than zero`},
 		{"word budget that is no number", "a.toml", inProfile("word_budget = \"many\"\n"), 8, 15, `word_budget`},
+		{"unknown provider", "a.toml", inProfile("provider = \"opencode\"\n"), 8, 1, `provider "opencode", which names no configured Provider`},
+		{"empty provider", "a.toml", inProfile("provider = \"\"\n"), 8, 1, `provider "", which names no configured Provider`},
 		{"the old time_profile key", "a.toml", inProfile("time_profile = \"24h\"\n"), 8, 1, `unknown key "cast_profiles.morning.time_profile"`},
 		{"bad weekday", "a.toml", minimal + "[[cast_profiles.morning.schedules]]\nweekdays = [\"mon\", \"funday\"]\ntime = \"08:00\"\n", 14, 1, `unknown weekday "funday"`},
 		{"bad time of day", "a.toml", minimal + "[[cast_profiles.morning.schedules]]\nweekdays = [\"mon\"]\ntime = \"25:99\"\n", 15, 1, `HH:MM, got "25:99"`},
@@ -166,7 +171,7 @@ func TestLoadDirReportsEveryMistakeWithFileLineAndColumn(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := writeFiles(t, map[string]string{tt.file: tt.content})
 
-			_, err := userconfig.LoadDir(dir)
+			_, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 			var problems userconfig.Problems
 			require.ErrorAs(t, err, &problems)
@@ -186,7 +191,7 @@ func TestLoadDirReportsEveryMistakeWithFileLineAndColumn(t *testing.T) {
 func TestLoadDirReportsDuplicateUserIdsAcrossFiles(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"a.toml": minimal, "b.toml": minimal})
 
-	_, err := userconfig.LoadDir(dir)
+	_, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 	var problems userconfig.Problems
 	require.ErrorAs(t, err, &problems)
@@ -202,7 +207,7 @@ func TestLoadDirReportsTheProblemsOfAllFilesAtOnce(t *testing.T) {
 		"b.toml": strings.Replace(strings.Replace(minimal, `"alex"`, `"bea"`, 1), `"24h"`, `"soon"`, 1),
 	})
 
-	_, err := userconfig.LoadDir(dir)
+	_, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 	var problems userconfig.Problems
 	require.ErrorAs(t, err, &problems)
@@ -221,14 +226,14 @@ func TestLoadDirIgnoresEverythingThatIsNotAConfigFileDirectlyInTheFolder(t *test
 		"alex.toml.swp":  "not toml at all",
 	})
 
-	snapshot, err := userconfig.LoadDir(dir)
+	snapshot, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 	require.NoError(t, err)
 	assert.Len(t, snapshot.Users(), 1)
 }
 
 func TestLoadDirFailsClearlyWhenTheFolderIsMissing(t *testing.T) {
-	_, err := userconfig.LoadDir(filepath.Join(t.TempDir(), "missing"))
+	_, err := userconfig.LoadDir(filepath.Join(t.TempDir(), "missing"), []string{"gemini"})
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "users folder")
@@ -242,7 +247,7 @@ func TestUsersAreOrderedByDisplayName(t *testing.T) {
 		"3.toml": minimal,
 	})
 
-	snapshot, err := userconfig.LoadDir(dir)
+	snapshot, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 	require.NoError(t, err)
 	var names []string
@@ -276,7 +281,7 @@ func TestLoadDirNamesWhatIsMissing(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			dir := writeFiles(t, map[string]string{"a.toml": tt.content})
 
-			_, err := userconfig.LoadDir(dir)
+			_, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 			var problems userconfig.Problems
 			require.ErrorAs(t, err, &problems)
@@ -289,7 +294,7 @@ func TestLoadDirNamesWhatIsMissing(t *testing.T) {
 func TestSwitchedOffSchedulesAreKept(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"a.toml": minimal + "[[cast_profiles.morning.schedules]]\nweekdays = [\"sat\"]\ntime = \"09:30\"\nenabled = false\n"})
 
-	snapshot, err := userconfig.LoadDir(dir)
+	snapshot, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 	require.NoError(t, err)
 	alex, _ := snapshot.User("alex")
@@ -302,7 +307,7 @@ func TestSwitchedOffSchedulesAreKept(t *testing.T) {
 func TestDuplicateUserIdIsReportedEvenWhenTheFileHasOtherProblems(t *testing.T) {
 	dir := writeFiles(t, map[string]string{"a.toml": minimal, "b.toml": minimal + "colour = \"blue\"\n"})
 
-	_, err := userconfig.LoadDir(dir)
+	_, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 	var problems userconfig.Problems
 	require.ErrorAs(t, err, &problems)
@@ -313,7 +318,7 @@ func TestASubscriptionListsTheQueryParametersToIgnore(t *testing.T) {
 	file := strings.Replace(minimal, `kind = "rss"`, "kind = \"rss\"\ndrop_query_params = [\"wt_mc\", \"utm_source\"]", 1)
 	dir := writeFiles(t, map[string]string{"a.toml": file})
 
-	snapshot, err := userconfig.LoadDir(dir)
+	snapshot, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 	require.NoError(t, err)
 	alex, _ := snapshot.User("alex")
@@ -334,7 +339,7 @@ func TestDropQueryParamsThatAreNotAListOfNamesAreReportedWithPosition(t *testing
 			file := strings.Replace(minimal, `kind = "rss"`, "kind = \"rss\"\ndrop_query_params = "+tt.value, 1)
 			dir := writeFiles(t, map[string]string{"a.toml": file})
 
-			_, err := userconfig.LoadDir(dir)
+			_, err := userconfig.LoadDir(dir, []string{"gemini"})
 
 			var problems userconfig.Problems
 			require.ErrorAs(t, err, &problems)
