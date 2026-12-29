@@ -68,15 +68,15 @@ func runServe(cmd *cobra.Command) error {
 	if secrets.GeminiAPIKey == "" {
 		return errors.New("GEMINI_API_KEY is not set; it is read from the environment only")
 	}
+	writers, err := scriptWriters(cfg)
+	if err != nil {
+		return err
+	}
 	if secrets.FirecrawlAPIKey == "" && isHostedFirecrawl(cfg.FirecrawlURL) {
 		return errors.New("FIRECRAWL_API_KEY is not set; it is read from the environment only; " +
 			"it is optional only for a Firecrawl of your own (setting firecrawl_url)")
 	}
-	slog.Info("Creating Gemini clients", "scriptModel", cfg.ScriptModel, "ttsModel", cfg.TTSModel)
-	gemini, err := llm.NewGemini(secrets.GeminiAPIKey, cfg.ScriptModel)
-	if err != nil {
-		return err
-	}
+	slog.Info("Creating speech client", "ttsModel", cfg.TTSModel)
 	tts, err := llm.NewGeminiTTS(secrets.GeminiAPIKey, llm.ServiceTier(cfg.TTSServiceTier))
 	if err != nil {
 		return err
@@ -85,7 +85,7 @@ func runServe(cmd *cobra.Command) error {
 	slog.Info("Crawling through Firecrawl", "url", cfg.FirecrawlURL, "authenticated", secrets.FirecrawlAPIKey != "")
 	crawler := firecrawl.NewClient(firecrawl.ClientOpts{APIKey: secrets.FirecrawlAPIKey, BaseURL: cfg.FirecrawlURL})
 
-	svc, err := service.New(cfg, scripttoml.New(gemini), tts, crawler, business.SystemClock{}, logs)
+	svc, err := service.New(cfg, writers, tts, crawler, business.SystemClock{}, logs)
 	if err != nil {
 		return err
 	}
@@ -93,6 +93,30 @@ func runServe(cmd *cobra.Command) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return svc.Run(ctx)
+}
+
+// scriptWriters builds one ScriptWriter per configured Provider. Every Provider's API key variable must hold a key;
+// the key itself is read from the environment and stays out of the settings.
+func scriptWriters(cfg settings.Settings) (map[string]business.ScriptWriter, error) {
+	writers := make(map[string]business.ScriptWriter, len(cfg.Providers))
+	for _, p := range cfg.Providers {
+		key := os.Getenv(p.APIKeyEnv)
+		if key == "" {
+			return nil, fmt.Errorf("provider %q: %s is not set; it is read from the environment only", p.ID, p.APIKeyEnv)
+		}
+		switch p.Kind {
+		case settings.ProviderKindGemini:
+			slog.Info("Creating script provider", "provider", p.ID, "kind", p.Kind, "model", p.Model)
+			gemini, err := llm.NewGemini(key, p.Model)
+			if err != nil {
+				return nil, fmt.Errorf("provider %q: %w", p.ID, err)
+			}
+			writers[p.ID] = scripttoml.New(gemini)
+		default:
+			return nil, fmt.Errorf("provider %q: kind %q cannot write Scripts yet", p.ID, p.Kind)
+		}
+	}
+	return writers, nil
 }
 
 // isHostedFirecrawl tells whether the address is the hosted Firecrawl, which needs an API key. A trailing slash and the

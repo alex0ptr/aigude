@@ -47,6 +47,40 @@ func TestServeNeedsTheFirecrawlKeyForTheHostedAddress(t *testing.T) {
 	}
 }
 
+func TestServeRefusesToStartWhenAProviderKeyIsMissing(t *testing.T) {
+	if !audio.Available() {
+		t.Skip("ffmpeg not found on PATH")
+	}
+	dir := t.TempDir()
+	t.Chdir(dir)
+	settingsFile := filepath.Join(dir, "aigude.toml")
+	require.NoError(t, os.WriteFile(settingsFile, []byte(`
+default_provider = "gemini"
+
+[[providers]]
+id = "gemini"
+kind = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-flash-latest"
+
+[[providers]]
+id = "opencode"
+kind = "gemini"
+api_key_env = "OPENCODE_API_KEY"
+model = "glm-5.3"
+`), 0o600))
+	t.Setenv("GEMINI_API_KEY", "a-gemini-key")
+	t.Setenv("OPENCODE_API_KEY", "")
+	cmd := newRootCommand()
+	cmd.SetArgs([]string{"serve"})
+
+	err := cmd.Execute()
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "opencode")
+	assert.Contains(t, err.Error(), "OPENCODE_API_KEY")
+}
+
 func TestServeNeedsNoFirecrawlKeyForAnotherAddress(t *testing.T) {
 	if !audio.Available() {
 		t.Skip("ffmpeg not found on PATH")

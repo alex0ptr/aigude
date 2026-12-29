@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/alex0ptr/aigude/business"
 	"github.com/alex0ptr/aigude/pkg/service"
 	"github.com/alex0ptr/aigude/pkg/service/servicetest"
 	"github.com/stretchr/testify/assert"
@@ -45,7 +46,7 @@ func TestPageUsesEmbeddedPicoAndHtmxWithoutTouchingTheInternet(t *testing.T) {
 func TestRunServesOnTheConfiguredAddress(t *testing.T) {
 	cfg := servicetest.Settings(t)
 	cfg.ListenAddr = freeAddr(t)
-	svc, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
+	svc, err := service.New(cfg, map[string]business.ScriptWriter{cfg.DefaultProvider: &servicetest.FakeScriptWriter{}}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
 	require.NoError(t, err)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -76,7 +77,7 @@ func TestRunFailsClearlyWhenTheAddressIsTaken(t *testing.T) {
 	defer func() { _ = taken.Close() }()
 	cfg := servicetest.Settings(t)
 	cfg.ListenAddr = taken.Addr().String()
-	svc, err := service.New(cfg, &servicetest.FakeScriptWriter{}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
+	svc, err := service.New(cfg, map[string]business.ScriptWriter{cfg.DefaultProvider: &servicetest.FakeScriptWriter{}}, &servicetest.FakeTTS{}, servicetest.NewFakeCrawler(), servicetest.NewFakeClock(), servicetest.NewLogs())
 	require.NoError(t, err)
 
 	err = svc.Run(context.Background())

@@ -55,11 +55,18 @@ crawl_cache_ttl = "240h"
 # the key is then optional and only sent when set.
 firecrawl_url = "https://api.firecrawl.dev"
 
-# The Gemini model that writes the Script and the one that speaks it. A CastProfile
-# can name its own speaking model with tts_model in its User Config. The model
-# is not checked in advance: models come and go, and a name that does not exist
-# shows up as an error when the first Episode is produced.
-script_model = "gemini-flash-latest"
+# The Provider that writes the Scripts of CastProfiles that name none. A
+# CastProfile can name its own Provider with provider in its User Config.
+default_provider = "gemini"
+
+# Providers are the configured ways of writing Scripts; see the [[providers]]
+# at the end of this file. A kind "openai" Provider also needs its base_url and
+# can set extra headers.
+
+# The Gemini model that speaks the Script. A CastProfile can name its own
+# speaking model with tts_model in its User Config. The model is not checked in
+# advance: models come and go, and a name that does not exist shows up as an
+# error when the first Episode is produced.
 tts_model = "gemini-3.8-flash-lite-tts"
 
 # Gemini service tier every speech request is sent in: "flex" (default, half
@@ -78,3 +85,15 @@ section_pause = "1s"
 # audio (ready and failed ones, also those of a User whose file is missing), and its Content counts as
 # unused again. Checked at the start and once a day. "0s" keeps Episodes for ever.
 episode_retention = "720h"
+
+# Providers are the configured ways of writing Scripts. Each has an id, a kind
+# ("gemini" or "openai" for any OpenAI-compatible endpoint), the name of the
+# environment variable holding its API key and the model that writes Scripts.
+# A kind "openai" Provider also needs its base_url, including the version path.
+# The Providers come from this file only, not from an environment variable or a
+# flag. Every API key variable must be set when the service starts.
+[[providers]]
+id = "gemini"
+kind = "gemini"
+api_key_env = "GEMINI_API_KEY"
+model = "gemini-flash-latest"

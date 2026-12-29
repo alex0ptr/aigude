@@ -81,7 +81,8 @@ sequenceDiagram
     participant DB as Database
     participant R as RSS feeds
     participant C as Crawler
-    participant G as Gemini
+    participant P as Provider
+    participant G as Gemini speech
     participant F as ffmpeg
 
     S->>W: Schedule is due, queue the CastProfile
@@ -94,8 +95,8 @@ sequenceDiagram
     alt nothing new
         W-->>S: No Episode, only a log line
     else new Content
-        W->>G: Rules, style guide and numbered Contents
-        G-->>W: Script with title and Sections
+        W->>P: Rules, style guide and numbered Contents
+        P-->>W: Script with title and Sections
         loop every Section
             W->>G: Speak the Section
             G-->>W: Speech as PCM
@@ -130,7 +131,7 @@ flowchart LR
     P["Episode production"]
     P --> CR["ContentRepository"] --> RSS["RSS feeds"]
     P --> CW["Crawler"] --> FC["Firecrawl"]
-    P --> SW["ScriptWriter"] --> GM["Gemini text"]
+    P --> SW["ScriptWriter"] --> PR["Provider"] --> GM["Gemini or OpenAI-compatible"]
     P --> TT["TTS"] --> GT["Gemini speech"]
     P --> AE["AudioEncoder"] --> FF["ffmpeg"]
     P --> ER["EpisodeRepository"] --> DB["SQLite"]
@@ -165,8 +166,14 @@ Settings apply to the whole service. The commented example is [hack/aigude.toml]
   shows are the real ones. Copy it and delete what you do not want to change.
 - A key the service does not know is an error, and so is an invalid value. The message names the setting. Changes need
   a restart.
-- The API keys `GEMINI_API_KEY` and `FIRECRAWL_API_KEY` are not settings. A key in the settings file is rejected as an
-  unknown key and the service does not start, so they come from the environment only.
+- The API keys are not settings. A key in the settings file is rejected as an unknown key and the service does not
+  start, so they come from the environment only. `GEMINI_API_KEY` is always required, because speech runs on Gemini;
+  each Provider names the variable holding its own key with `api_key_env`.
+- `providers` and `default_provider` choose how Scripts are written. Each Provider has an id, a kind, the name of the
+  environment variable holding its key and its model, and `default_provider` names the one that writes Scripts. A
+  fresh installation defaults to one Gemini Provider that uses `GEMINI_API_KEY` and `gemini-flash-latest`. The
+  Providers come from the settings file only, not from an environment variable or a flag, and every key variable
+  must be set when the service starts. [hack/aigude.toml](hack/aigude.toml) describes the fields.
 - `tts_service_tier` selects the Gemini service tier for speech. [hack/aigude.toml](hack/aigude.toml) describes the
   values and what they cost.
 

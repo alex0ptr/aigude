@@ -156,7 +156,7 @@ func Start(t *testing.T, opts ...Option) *Harness {
 // launch builds the service from the settings of the harness and starts it and its test server.
 func (h *Harness) launch(t *testing.T) {
 	t.Helper()
-	svc, err := service.New(h.Settings, h.ScriptWriter, h.TTS, h.Crawler, h.Clock, h.Logs)
+	svc, err := service.New(h.Settings, map[string]business.ScriptWriter{h.Settings.DefaultProvider: h.ScriptWriter}, h.TTS, h.Crawler, h.Clock, h.Logs)
 	require.NoError(t, err)
 	h.service = svc
 	ctx, cancel := context.WithCancel(context.Background())

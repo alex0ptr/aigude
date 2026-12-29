@@ -49,7 +49,7 @@ type Service struct {
 
 // New assembles the service. It fails, without starting anything, when the time zone is unknown, the data folder
 // or the database cannot be created or migrated, or the User Config is invalid.
-func New(s settings.Settings, writer business.ScriptWriter, tts business.TTS, crawler business.Crawler, clock business.Clock, logs web.LogSource) (*Service, error) {
+func New(s settings.Settings, writers map[string]business.ScriptWriter, tts business.TTS, crawler business.Crawler, clock business.Clock, logs web.LogSource) (*Service, error) {
 	loc, err := time.LoadLocation(s.TimeZone)
 	if err != nil {
 		return nil, fmt.Errorf("cannot start: time zone %q: %w", s.TimeZone, err)
@@ -76,7 +76,7 @@ func New(s settings.Settings, writer business.ScriptWriter, tts business.TTS, cr
 	episodes := db.Episodes(audio)
 	cachingCrawler := business.NewCachingCrawler(crawler, db.CrawlCache(), clock, s.CrawlCacheTTL)
 	voice := business.Voice{Language: s.DefaultLanguage, Name: s.DefaultVoice, Model: s.TTSModel}
-	producer := business.NewEpisodes(writer, tts, oggchapters.NewEncoder(pkgaudio.NewFFmpegConverter()), episodes, clock, loc, voice,
+	producer := business.NewEpisodes(writers, s.DefaultProvider, tts, oggchapters.NewEncoder(pkgaudio.NewFFmpegConverter()), episodes, clock, loc, voice,
 		s.WordBudget, s.ArticleCharLimit, s.SectionPause)
 	profiles := configProfiles{store: store, crawler: cachingCrawler}
 	productions := business.NewProductions(producer, profiles, clock)

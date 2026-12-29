@@ -54,7 +54,7 @@ func (g *Gemini) SinglePrompt(prompt string) (string, business.Usage, error) {
 	resp, err := g.client.Models.GenerateContent(g.ctx, g.model, genai.Text(prompt), nil)
 	if err != nil {
 		slog.Error("Failed to generate content from Gemini", "error", err)
-		return "", nil, fmt.Errorf("failed to generate content: %w", err)
+		return "", nil, fmt.Errorf("failed to generate content: %w", classify(err))
 	}
 
 	usage := scriptUsage(resp)
