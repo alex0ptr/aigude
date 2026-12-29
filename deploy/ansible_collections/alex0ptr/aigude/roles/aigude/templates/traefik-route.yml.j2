@@ -19,22 +19,34 @@ http:
 {% if aigude_traefik_in_flight_amount > 0 %}
         - {{ aigude_traefik_router_name }}-in-flight
 {% endif %}
-        - {{ aigude_traefik_router_name }}-auth{{ '\n        - ' ~ aigude_traefik_router_name ~ '-sign-in-secret' if aigude_sign_in_cookie else '' }}
+        - {{ aigude_traefik_router_name }}-auth
+{% if aigude_sign_in_cookie %}
+        - {{ aigude_traefik_router_name }}-sign-in-secret
+{% endif %}
       tls:
-        certResolver: {{ aigude_traefik_cert_resolver }}{{ '\n' ~ '\n'.join((['    ' ~ aigude_traefik_router_name ~ '-sign-in-cookie:',
-        '      rule: Host(`' ~ aigude_domain ~ '`) && HeaderRegexp(`Cookie`, `(^|; *)aigude_sign_in=`)',
-        '      priority: 100',
-        '      entryPoints:',
-        '        - ' ~ aigude_traefik_entrypoint,
-        '      service: ' ~ aigude_traefik_router_name,
-        '      middlewares:',
-        '        - ' ~ aigude_traefik_router_name ~ '-headers']
-        + (['        - ' ~ aigude_traefik_router_name ~ '-rate-limit'] if aigude_traefik_rate_limit_average > 0 else [])
-        + (['        - ' ~ aigude_traefik_router_name ~ '-in-flight'] if aigude_traefik_in_flight_amount > 0 else [])
-        + ['        - ' ~ aigude_traefik_router_name ~ '-strip-sign-in-secret',
-        '        - ' ~ aigude_traefik_router_name ~ '-sign-in-auth',
-        '      tls:',
-        '        certResolver: ' ~ aigude_traefik_cert_resolver])) if aigude_sign_in_cookie else '' }}
+        certResolver: {{ aigude_traefik_cert_resolver }}
+{% if aigude_sign_in_cookie %}
+    # A request with the Sign-in Cookie takes this route, where AI Gude checks the cookie instead of Traefik the password.
+    # AI Gude deletes a refused cookie, so the next request takes the password route above.
+    {{ aigude_traefik_router_name }}-sign-in-cookie:
+      rule: Host(`{{ aigude_domain }}`) && HeaderRegexp(`Cookie`, `(^|; *)aigude_sign_in=`)
+      priority: 100
+      entryPoints:
+        - {{ aigude_traefik_entrypoint }}
+      service: {{ aigude_traefik_router_name }}
+      middlewares:
+        - {{ aigude_traefik_router_name }}-headers
+{% if aigude_traefik_rate_limit_average > 0 %}
+        - {{ aigude_traefik_router_name }}-rate-limit
+{% endif %}
+{% if aigude_traefik_in_flight_amount > 0 %}
+        - {{ aigude_traefik_router_name }}-in-flight
+{% endif %}
+        - {{ aigude_traefik_router_name }}-strip-sign-in-secret
+        - {{ aigude_traefik_router_name }}-sign-in-auth
+      tls:
+        certResolver: {{ aigude_traefik_cert_resolver }}
+{% endif %}
 
   middlewares:
     {{ aigude_traefik_router_name }}-headers:
@@ -63,19 +75,24 @@ http:
         usersFile: {{ aigude_traefik_users_file }}
         realm: AI Gude
         headerField: X-Aigude-User
-        removeHeader: true{{ '\n' ~ '\n'.join(['    ' ~ aigude_traefik_router_name ~ '-sign-in-secret:',
-        '      headers:',
-        '        customRequestHeaders:',
-        '          X-Aigude-Sign-In-Secret: ' ~ (aigude_sign_in_secret | to_json),
-        '    ' ~ aigude_traefik_router_name ~ '-strip-sign-in-secret:',
-        '      headers:',
-        '        customRequestHeaders:',
-        '          X-Aigude-Sign-In-Secret: ""',
-        '    ' ~ aigude_traefik_router_name ~ '-sign-in-auth:',
-        '      forwardAuth:',
-        '        address: http://' ~ aigude_container_name ~ ':8080/auth',
-        '        authResponseHeaders:',
-        '          - X-Aigude-User']) if aigude_sign_in_cookie else '' }}
+        removeHeader: true
+{% if aigude_sign_in_cookie %}
+    # The Shared Secret proves to AI Gude that a request came through the password route.
+    {{ aigude_traefik_router_name }}-sign-in-secret:
+      headers:
+        customRequestHeaders:
+          X-Aigude-Sign-In-Secret: {{ aigude_sign_in_secret | to_json }}
+    # An empty value removes the header a client sends.
+    {{ aigude_traefik_router_name }}-strip-sign-in-secret:
+      headers:
+        customRequestHeaders:
+          X-Aigude-Sign-In-Secret: ""
+    {{ aigude_traefik_router_name }}-sign-in-auth:
+      forwardAuth:
+        address: http://{{ aigude_container_name }}:8080/auth
+        authResponseHeaders:
+          - X-Aigude-User
+{% endif %}
 
   services:
     {{ aigude_traefik_router_name }}:
