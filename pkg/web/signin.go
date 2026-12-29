@@ -2,38 +2,30 @@ package web
 
 import (
 	"crypto/subtle"
-	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
-	"time"
+	"strings"
 
-	"github.com/alex0ptr/aigude/business"
-	"github.com/golang-jwt/jwt/v5"
-)
-
-// The name and headers of the Sign-in Cookie and how long it lasts.
-const (
-	signInCookieName   = "aigude_sign_in"
-	signInSecretHeader = "X-Aigude-Sign-In-Secret"
-	signInLifetime     = 90 * 24 * time.Hour
+	"github.com/alex0ptr/aigude/pkg/signin"
 )
 
 // SignIn turns on issuing and checking the Sign-in Cookie.
 type SignIn struct {
 	// Secret is the shared secret a proxy sends in X-Aigude-Sign-In-Secret.
 	Secret string
-	// Key signs the JWT of the cookie; it is the Signing Key from the database.
-	Key []byte
-	// Clock gives the time of issue and checks the expiry.
-	Clock business.Clock
+	// Signer signs and checks the token of the cookie.
+	Signer *signin.Signer
 }
 
 // issueSignInCookie attaches the Sign-in Cookie to the answer when the request carries the shared secret and a known,
-// non-demo User. It runs for every request so the cookie comes with the answer whatever its status.
+// non-demo User. It runs for every request except the check endpoint, so the cookie comes with the answer whatever
+// its status.
 func (h *Handler) issueSignInCookie(w http.ResponseWriter, r *http.Request) {
-	secrets := r.Header.Values(signInSecretHeader)
+	if r.URL.Path == "/auth" {
+		return
+	}
+	secrets := r.Header.Values(signin.SecretHeader)
 	if len(secrets) != 1 || h.signIn.Secret == "" ||
 		subtle.ConstantTimeCompare([]byte(secrets[0]), []byte(h.signIn.Secret)) != 1 {
 		return
@@ -49,79 +41,66 @@ func (h *Handler) issueSignInCookie(w http.ResponseWriter, r *http.Request) {
 	if _, ok := h.source.Snapshot().User(userID); !ok {
 		return
 	}
-	token, err := h.signIn.issue(userID, h.signIn.Clock.Now())
+	token, err := h.signIn.Signer.Issue(userID)
 	if err != nil {
 		slog.Error("Signing the Sign-in Cookie failed")
 		return
 	}
-	http.SetCookie(w, signInCookie(token))
-}
-
-// issue returns the token of the Sign-in Cookie for the User at the time.
-func (s *SignIn) issue(userID string, now time.Time) (string, error) {
-	issuedAt := now.UTC()
-	claims := jwt.RegisteredClaims{
-		Subject:   userID,
-		IssuedAt:  jwt.NewNumericDate(issuedAt),
-		ExpiresAt: jwt.NewNumericDate(issuedAt.Add(signInLifetime)),
-	}
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, claims).SignedString(s.Key)
-}
-
-// check returns the User of a valid Sign-in Cookie. A signature with another algorithm, a missing or past expiry and
-// a missing subject are invalid.
-func (s *SignIn) check(token string, now time.Time) (string, error) {
-	claims := &jwt.RegisteredClaims{}
-	parsed, err := jwt.ParseWithClaims(token, claims, func(t *jwt.Token) (any, error) {
-		if t.Method != jwt.SigningMethodHS256 {
-			return nil, fmt.Errorf("unexpected signing method %s", t.Method.Alg())
-		}
-		return s.Key, nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired(),
-		jwt.WithTimeFunc(func() time.Time { return now }))
-	if err != nil {
-		return "", err
-	}
-	if !parsed.Valid {
-		return "", errors.New("invalid token")
-	}
-	if claims.Subject == "" {
-		return "", errors.New("token has no subject")
-	}
-	return claims.Subject, nil
-}
-
-// signInCookie wraps the token into the cookie the browser keeps. It is host-only and only sent over HTTPS.
-func signInCookie(token string) *http.Cookie {
-	return &http.Cookie{
-		Name:     signInCookieName,
-		Value:    token,
-		Path:     "/",
-		MaxAge:   int(signInLifetime / time.Second),
-		Secure:   true,
-		HttpOnly: true,
-		SameSite: http.SameSiteLaxMode,
-	}
+	http.SetCookie(w, signin.Cookie(token))
 }
 
 // auth answers the check of the Sign-in Cookie that a proxy runs before a request. A valid cookie gets 200 with the
-// User Id in X-Aigude-User; anything else gets 401.
+// User Id in X-Aigude-User. A request without the cookie gets 401 and keeps its cookies. A present invalid cookie is
+// deleted and refused without a reason: a GET is sent to the address the proxy forwards to, every other method gets
+// 401.
 func (h *Handler) auth(w http.ResponseWriter, r *http.Request) {
-	c, err := r.Cookie(signInCookieName)
+	cookie, err := r.Cookie(signin.CookieName)
 	if err != nil {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	userID, err := h.signIn.check(c.Value, h.signIn.Clock.Now())
-	if err != nil {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	userID, err := h.signIn.Signer.Check(cookie.Value)
+	if err == nil {
+		if user, ok := h.source.Snapshot().User(userID); ok && user.ID != demoUserID {
+			w.Header().Set(userHeader, user.ID)
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+	}
+	http.SetCookie(w, signin.DeletedCookie())
+	if originalMethod(r) != http.MethodGet {
+		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	user, ok := h.source.Snapshot().User(userID)
-	if !ok || user.ID == demoUserID {
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+	location, ok := forwardedLocation(r)
+	if !ok {
+		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	w.Header().Set(userHeader, user.ID)
-	w.WriteHeader(http.StatusOK)
+	w.Header().Set("Location", location)
+	w.WriteHeader(http.StatusFound)
+}
+
+// originalMethod returns the method of the request the proxy received: X-Forwarded-Method when set, otherwise the
+// request method.
+func originalMethod(r *http.Request) string {
+	if method := r.Header.Get("X-Forwarded-Method"); method != "" {
+		return method
+	}
+	return r.Method
+}
+
+// forwardedLocation builds the absolute address the browser is sent to after a refused Sign-in Cookie, from the
+// headers of the proxy. Only an http or https address with a host and an absolute path is accepted.
+func forwardedLocation(r *http.Request) (string, bool) {
+	proto := r.Header.Get("X-Forwarded-Proto")
+	if proto != "http" && proto != "https" {
+		return "", false
+	}
+	host := r.Header.Get("X-Forwarded-Host")
+	uri := r.Header.Get("X-Forwarded-Uri")
+	if host == "" || !strings.HasPrefix(uri, "/") {
+		return "", false
+	}
+	return proto + "://" + host + uri, true
 }

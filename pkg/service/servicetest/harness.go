@@ -340,6 +340,30 @@ func (h *Harness) Send(t *testing.T, method, path string, headers map[string]str
 	return readPage(t, resp)
 }
 
+// SendWithoutRedirect makes a request of any method with several request headers set and returns the response as it
+// is, without following a redirect; form is sent as the body of a POST.
+func (h *Harness) SendWithoutRedirect(t *testing.T, method, path string, headers map[string]string, form url.Values) Page {
+	t.Helper()
+	var body io.Reader
+	if method == http.MethodPost {
+		body = strings.NewReader(form.Encode())
+	}
+	req, err := http.NewRequest(method, h.URL+path, body)
+	require.NoError(t, err)
+	if method == http.MethodPost {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
+	client := *h.client
+	client.Jar = nil
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
+	require.NoError(t, err)
+	return readPage(t, resp)
+}
+
 // GetWithHeaderValues requests a path with request headers that may be repeated, as a misconfigured proxy would send them.
 func (h *Harness) GetWithHeaderValues(t *testing.T, path string, header http.Header) Page {
 	t.Helper()

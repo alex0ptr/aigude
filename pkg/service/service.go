@@ -18,6 +18,7 @@ import (
 	"github.com/alex0ptr/aigude/pkg/filestore"
 	"github.com/alex0ptr/aigude/pkg/oggchapters"
 	"github.com/alex0ptr/aigude/pkg/settings"
+	"github.com/alex0ptr/aigude/pkg/signin"
 	"github.com/alex0ptr/aigude/pkg/userconfig"
 	"github.com/alex0ptr/aigude/pkg/web"
 )
@@ -78,7 +79,7 @@ func New(s settings.Settings, writer business.ScriptWriter, tts business.TTS, cr
 			_ = db.Close()
 			return nil, fmt.Errorf("cannot start: %w", err)
 		}
-		signIn = &web.SignIn{Secret: opts.SignInSecret, Key: key, Clock: clock}
+		signIn = &web.SignIn{Secret: opts.SignInSecret, Signer: signin.New(key, clock)}
 	}
 
 	slog.Debug("Loading User Config", "usersDir", s.UsersDir)
