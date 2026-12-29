@@ -77,7 +77,7 @@ func runServe(cmd *cobra.Command) error {
 	if err != nil {
 		return err
 	}
-	tts, err := llm.NewGeminiTTS(secrets.GeminiAPIKey, cfg.TTSServiceTier)
+	tts, err := llm.NewGeminiTTS(secrets.GeminiAPIKey, llm.ServiceTier(cfg.TTSServiceTier))
 	if err != nil {
 		return err
 	}

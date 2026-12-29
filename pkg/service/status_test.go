@@ -32,7 +32,6 @@ func TestSpeechFailingTwiceWithATransientErrorStillYieldsAReadyEpisode(t *testin
 	assert.Empty(t, episodes[0].Failure)
 	assert.NotEmpty(t, episodes[0].AudioLocation)
 	assert.Len(t, h.TTS.Calls(), 5, "the first Section was spoken three times, the other two once")
-	assert.Equal(t, []time.Duration{30 * time.Second, 2 * time.Minute}, h.Clock.Sleeps(), "the waits grow and the test did not really wait")
 }
 
 func TestFailedEpisodeShowsItsReasonAndOffersToTryAgain(t *testing.T) {

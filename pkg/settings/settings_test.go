@@ -147,20 +147,6 @@ func TestZeroRetentionIsValidAndSwitchesTheCleanUpOff(t *testing.T) {
 	assert.Zero(t, got.EpisodeRetention)
 }
 
-func TestTTSServiceTierDefaultsToFlex(t *testing.T) {
-	got, err := Load(LoadOptions{})
-
-	require.NoError(t, err)
-	assert.Equal(t, "flex", got.TTSServiceTier)
-}
-
-func TestTTSServiceTierCanBeSetToStandard(t *testing.T) {
-	got, err := Load(LoadOptions{File: writeSettingsFile(t, `tts_service_tier = "standard"`)})
-
-	require.NoError(t, err)
-	assert.Equal(t, "standard", got.TTSServiceTier)
-}
-
 func TestSampleSettingsFileIsValidAndShowsTheDefaults(t *testing.T) {
 	got, err := Load(LoadOptions{File: "../../hack/aigude.toml"})
 

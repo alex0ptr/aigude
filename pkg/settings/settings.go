@@ -88,7 +88,7 @@ func Defaults() Settings {
 		FirecrawlURL:      DefaultFirecrawlURL,
 		ScriptModel:       llm.DefaultGeminiModel,
 		TTSModel:          llm.DefaultGeminiTTSModel,
-		TTSServiceTier:    "flex",
+		TTSServiceTier:    string(llm.ServiceTierFlex),
 		SchedulerMaxSleep: time.Hour,
 		SectionPause:      time.Second,
 		EpisodeRetention:  720 * time.Hour,
@@ -269,8 +269,8 @@ func (s Settings) validate() error {
 	if s.TTSModel == "" {
 		errs = append(errs, errors.New("tts_model must not be empty"))
 	}
-	if s.TTSServiceTier != "flex" && s.TTSServiceTier != "standard" {
-		errs = append(errs, fmt.Errorf("tts_service_tier %q must be \"flex\" or \"standard\"", s.TTSServiceTier))
+	if s.TTSServiceTier != string(llm.ServiceTierFlex) && s.TTSServiceTier != string(llm.ServiceTierStandard) {
+		errs = append(errs, fmt.Errorf("tts_service_tier %q must be %q or %q", s.TTSServiceTier, llm.ServiceTierFlex, llm.ServiceTierStandard))
 	}
 	if s.SchedulerMaxSleep <= 0 {
 		errs = append(errs, fmt.Errorf("scheduler_max_sleep must be positive, got %s", s.SchedulerMaxSleep))

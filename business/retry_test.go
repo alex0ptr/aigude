@@ -43,7 +43,7 @@ func producingWithFlakySpeech(errs ...error) (*Episodes, *recordingRepository, C
 	return episodes, repository, profile, calls, slept
 }
 
-func TestSpeechIsRetriedWithTheFlexWaitsAndEveryAttemptCountsInTheUsage(t *testing.T) {
+func TestSpeechIsRetriedWithTheSpeechWaitsAndEveryAttemptCountsInTheUsage(t *testing.T) {
 	episodes, repository, profile, calls, slept := producingWithFlakySpeech(transient, transient)
 
 	_, err := episodes.Create(User{ID: "alex"}, profile)
@@ -85,7 +85,7 @@ func TestRetryTransient(t *testing.T) {
 			calls, slept := 0, []time.Duration{}
 			clock := sleepingClock{slept: &slept}
 
-			result, usage, err := retryTransient(clock, "test", []time.Duration{initialWait, 2 * initialWait}, func() (string, Usage, error) {
+			result, usage, err := retryTransient(clock, "test", defaultRetryWaits, func() (string, Usage, error) {
 				n := calls
 				calls++
 				if n < len(tt.errs) {
