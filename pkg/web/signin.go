@@ -54,17 +54,17 @@ func (h *Handler) issueSignInCookie(w http.ResponseWriter, r *http.Request) {
 // deleted and refused without a reason: a GET is sent to the address the proxy forwards to, every other method gets
 // 401.
 func (h *Handler) auth(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie(signin.CookieName)
-	if err != nil {
+	if !sendsSignInCookie(r) {
 		w.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	userID, err := h.signIn.Signer.Check(cookie.Value)
-	if err == nil {
-		if user, ok := h.source.Snapshot().User(userID); ok && user.ID != demoUserID {
-			w.Header().Set(userHeader, user.ID)
-			w.WriteHeader(http.StatusOK)
-			return
+	if cookie, err := r.Cookie(signin.CookieName); err == nil {
+		if userID, err := h.signIn.Signer.Check(cookie.Value); err == nil {
+			if user, ok := h.source.Snapshot().User(userID); ok && user.ID != demoUserID {
+				w.Header().Set(userHeader, user.ID)
+				w.WriteHeader(http.StatusOK)
+				return
+			}
 		}
 	}
 	http.SetCookie(w, signin.DeletedCookie())
@@ -79,6 +79,19 @@ func (h *Handler) auth(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Location", location)
 	w.WriteHeader(http.StatusFound)
+}
+
+// sendsSignInCookie tells whether the Cookie header names the Sign-in Cookie, whatever its value. The proxy picks the
+// cookie route by the name alone, so a value that net/http drops as unreadable counts as present and gets deleted.
+func sendsSignInCookie(r *http.Request) bool {
+	for _, header := range r.Header.Values("Cookie") {
+		for pair := range strings.SplitSeq(header, ";") {
+			if strings.HasPrefix(strings.TrimSpace(pair), signin.CookieName+"=") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // originalMethod returns the method of the request the proxy received: X-Forwarded-Method when set, otherwise the

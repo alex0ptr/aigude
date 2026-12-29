@@ -289,6 +289,7 @@ func TestAuthRefusesEveryInvalidCookieAndDeletesIt(t *testing.T) {
 		"HS512":                     tokenWith(t, jwt.SigningMethodHS512, key, signInClaims("alex", now, now.Add(time.Hour))),
 		"missing exp":               tokenWith(t, jwt.SigningMethodHS256, key, jwt.RegisteredClaims{Subject: "alex", IssuedAt: jwt.NewNumericDate(now)}),
 		"malformed":                 "not-a-jwt",
+		"unreadable cookie value":   `not"a"cookie`,
 		"demo":                      tokenWith(t, jwt.SigningMethodHS256, key, signInClaims("demo", now, now.Add(time.Hour))),
 		"removed User":              bea,
 	}
