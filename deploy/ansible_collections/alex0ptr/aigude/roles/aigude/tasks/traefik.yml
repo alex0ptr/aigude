@@ -65,7 +65,8 @@
     dest: "{{ aigude_traefik_dynamic_dir }}/{{ aigude_traefik_router_name }}.yml"
     owner: root
     group: root
-    mode: "0644"
+    mode: "{{ '0600' if aigude_sign_in_cookie else '0644' }}"
+  no_log: true
 
 - name: AI Gude | look for the User Config of every sign-in
   ansible.builtin.stat:

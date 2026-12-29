@@ -80,6 +80,18 @@ clear text `password` is hashed on the host with `python3-passlib` and `python3-
 the sign-ins only when it loads the route and does not watch it. A new or changed sign-in therefore restarts
 `aigude_traefik_service`, which is `traefik.service`. Set it empty if another tool runs your Traefik.
 
+**The Sign-in Cookie takes a second route.** With `aigude_sign_in_cookie: true` the role writes
+`AIGUDE_SIGN_IN_COOKIE=true` and `AIGUDE_SIGN_IN_SECRET` to the environment file and needs `aigude_proxy: traefik` and
+an `aigude_sign_in_secret` of at least 32 characters. It stops otherwise and names the variables, never the secret. The
+password route stays the Basic Auth route with its rule, headers, rate-limit and in-flight middlewares; a headers
+middleware after Basic Auth sets `X-Aigude-Sign-In-Secret` and overrides a value from the client. A second router for
+the same host with priority 100 matches a request whose Cookie header carries `aigude_sign_in=`. It has the same
+headers, rate-limit and in-flight middlewares, a headers middleware that removes a client-sent
+`X-Aigude-Sign-In-Secret`, and ForwardAuth at the `/auth` endpoint of AI Gude that copies only `X-Aigude-User` to the
+upstream request. With the feature off the route and the environment file are as before and no router or middleware is
+added. The environment file is always mode 0600; the route file is mode 0600 while it carries the secret and mode 0644
+otherwise.
+
 **The image.** The default image is `ghcr.io/alex0ptr/aigude:<aigude_version>`. It exists once a tag `v…` of the
 repository is published. Until then set `aigude_image` to another image, or build an archive and let the role load it:
 

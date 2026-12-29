@@ -1,4 +1,15 @@
 ---
+- name: AI Gude | check the Sign-in Cookie settings
+  ansible.builtin.assert:
+    that:
+      - aigude_proxy == 'traefik'
+      - aigude_sign_in_secret | length >= 32
+    fail_msg: >-
+      aigude_sign_in_cookie needs aigude_proxy traefik and an aigude_sign_in_secret of at least 32 characters.
+    quiet: true
+  no_log: true
+  when: aigude_sign_in_cookie
+
 - name: AI Gude | check the settings of the proxy
   ansible.builtin.assert:
     that:
