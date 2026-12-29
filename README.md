@@ -168,11 +168,14 @@ Settings apply to the whole service. The commented example is [hack/aigude.toml]
   a restart.
 - The API keys are not settings. A key in the settings file is rejected as an unknown key and the service does not
   start, so they come from the environment only. `GEMINI_API_KEY` is always required, because speech runs on Gemini.
-- `providers` and `default_provider` choose how Scripts are written and come from the settings file only.
-  [hack/aigude.toml](hack/aigude.toml) describes the Provider fields and every key variable that must be set at
-  startup.
-- `tts_service_tier` selects the Gemini service tier for speech. [hack/aigude.toml](hack/aigude.toml) describes the
-  values and what they cost.
+- `providers` and `default_provider` choose how Scripts are written. The `providers` list comes from the settings
+  file only; `default_provider` is a flat setting like the rest. A fresh installation has one built-in Provider
+  `gemini` of kind `gemini` with the model `gemini-flash-latest`, and `default_provider` starts as `gemini`, so only
+  `GEMINI_API_KEY` is needed. [hack/aigude.toml](hack/aigude.toml) describes the Provider fields (`id`, `kind`,
+  `api_key_env`, `model`, and for kind `openai` its `base_url` and `headers`) and every key variable that must be
+  set at startup.
+- `tts_service_tier` selects the Gemini service tier for speech: `flex` (the default) or `standard`.
+  [hack/aigude.toml](hack/aigude.toml) describes the values and what they cost.
 
 ### Configure Shows, Feeds and Schedules
 

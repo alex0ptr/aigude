@@ -309,6 +309,9 @@ func (e *Episodes) GenerateScript(profile CastProfile, contents []Content) (Scri
 	}
 	system := renderSystemPrompt(systemPrompt, languageName(profile.Voice.Or(e.voice).Language), wordBudget, e.clock.Now().In(e.location))
 	writer := e.writers[e.defaultProvider]
+	if writer == nil {
+		return Script{}, nil, fmt.Errorf("failed to generate script: provider %q has no writer", e.defaultProvider)
+	}
 	slog.Debug("Asking the script writer", "provider", e.defaultProvider, "systemLength", len(system), "styleLength", len(userPrompt))
 	script, usage, err := retryTransient(e.clock, "writing the script", defaultRetryWaits, func() (Script, Usage, error) {
 		return writer.WriteScript(system, userPrompt, contents)

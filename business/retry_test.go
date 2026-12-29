@@ -56,13 +56,18 @@ func TestSpeechIsRetriedWithTheSpeechWaitsAndEveryAttemptCountsInTheUsage(t *tes
 }
 
 func TestThreeTransientFailuresFailTheEpisodeWithTheReason(t *testing.T) {
-	episodes, repository, profile, calls, _ := producingWithFlakySpeech(transient, transient, transient, transient)
+	// The speech adapter names the service tier it spoke in (synthesize speech in service tier flex: ...); the
+	// Episode's failure keeps that reason.
+	transientSpeech := fmt.Errorf("%w: synthesize speech in service tier flex: rate limited", ErrTransient)
+	episodes, repository, profile, calls, slept := producingWithFlakySpeech(transientSpeech, transientSpeech, transientSpeech, transientSpeech)
 
 	_, err := episodes.Create(User{ID: "alex"}, profile)
 
 	require.ErrorContains(t, err, "rate limited")
 	assert.Equal(t, retryAttempts, *calls)
+	assert.Equal(t, []time.Duration{30 * time.Second, 2 * time.Minute}, *slept)
 	require.Len(t, repository.failed, 1)
+	assert.Contains(t, repository.failures[0], "flex")
 	assert.Contains(t, repository.failures[0], "rate limited")
 }
 
