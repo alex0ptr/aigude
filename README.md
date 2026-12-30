@@ -20,6 +20,7 @@ You can browse the Episodes and play them. You cannot switch users, produce, ret
   - [How AI Gude works](#how-ai-gude-works)
   - [Operating modes](#operating-modes)
 - [How-Tos](#how-tos)
+  - [Install AI Gude on your Phone](#install-ai-gude-on-your-phone)
 - [License](#license)
 
 ## Getting Started
@@ -279,6 +280,14 @@ the Episodes of the demo User come from its Schedules. Create it like any User, 
   It needs no headers of a proxy.
 - Back up the data folder `data_dir`. It holds the SQLite database and the audio files. The User Config files are the
   only copy of your configuration.
+
+### Install AI Gude on your Phone
+
+On iOS open AI Gude in Safari, tap Share and choose "Add to Home Screen". On Android open it in Chrome and choose
+"Install app". The installed app works fully online like the browser pages and has no offline function.
+
+The installed app keeps its own cookies apart from the browser. When the proxy asks for a sign-in, sign in once inside
+the app.
 
 ### Install AI Gude on a Linux VM
 
