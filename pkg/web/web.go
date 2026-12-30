@@ -126,6 +126,8 @@ type Handler struct {
 	fragment *template.Template
 	// config is the page of the User Config editor.
 	config *template.Template
+	// manifest is the web app manifest served to installers.
+	manifest []byte
 	// mux routes the pages of the interface, which sit behind the check of the proxy headers.
 	mux *http.ServeMux
 	// root routes the health endpoint around that check and everything else through it.
@@ -154,10 +156,14 @@ func New(usersDir string, source UserConfigSource, library *business.EpisodeLibr
 	if err != nil {
 		return nil, fmt.Errorf("open embedded static files: %w", err)
 	}
+	manifest, err := fs.ReadFile(static, "manifest.webmanifest")
+	if err != nil {
+		return nil, fmt.Errorf("read web app manifest: %w", err)
+	}
 
 	h := &Handler{
 		usersDir: usersDir, source: source, library: library, requests: requests, generator: generator, logs: logs, loc: loc,
-		index: index, episode: episode, fragment: fragment, config: config, mux: http.NewServeMux(), root: http.NewServeMux(),
+		index: index, episode: episode, fragment: fragment, config: config, manifest: manifest, mux: http.NewServeMux(), root: http.NewServeMux(),
 	}
 	h.mux.HandleFunc("GET /{$}", h.showIndex)
 	h.mux.HandleFunc("POST /user", h.selectUser)
@@ -165,6 +171,7 @@ func New(usersDir string, source UserConfigSource, library *business.EpisodeLibr
 	h.mux.HandleFunc("POST /config", h.saveConfig)
 	h.mux.HandleFunc("POST /cast-profiles/{id}/generate", h.generate)
 	h.mux.HandleFunc("GET /cast-profiles/{id}/generation", h.showGeneration)
+	h.mux.HandleFunc("GET /manifest.webmanifest", h.serveManifest)
 	h.mux.HandleFunc("GET /log", h.showLog)
 	h.mux.HandleFunc("GET /episodes", h.listEpisodes)
 	h.mux.HandleFunc("GET /episodes/{id}", h.showEpisode)
@@ -258,6 +265,12 @@ func (h *Handler) selectUser(w http.ResponseWriter, r *http.Request) {
 		HttpOnly: true, SameSite: http.SameSiteLaxMode,
 	})
 	http.Redirect(w, r, "/", http.StatusSeeOther)
+}
+
+// serveManifest answers with the web app manifest.
+func (h *Handler) serveManifest(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/manifest+json")
+	_, _ = w.Write(h.manifest)
 }
 
 // showLog answers the polling of the folding log with the lines after the cursor of the request, the oldest first,
