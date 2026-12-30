@@ -130,10 +130,18 @@ type Handler struct {
 	mux *http.ServeMux
 	// root routes the health endpoint around that check and everything else through it.
 	root *http.ServeMux
+	// signIn is the Sign-in Cookie feature; nil when it is off.
+	signIn *SignIn
+}
+
+// Opts are the optional parts of the HTTP interface.
+type Opts struct {
+	// SignIn turns on issuing and checking the Sign-in Cookie; nil leaves it off.
+	SignIn *SignIn
 }
 
 // New parses the embedded templates and builds the router.
-func New(usersDir string, source UserConfigSource, library *business.EpisodeLibrary, requests *business.EpisodeRequests, generator Generator, logs LogSource, loc *time.Location) (*Handler, error) {
+func New(usersDir string, source UserConfigSource, library *business.EpisodeLibrary, requests *business.EpisodeRequests, generator Generator, logs LogSource, loc *time.Location, opts Opts) (*Handler, error) {
 	index, err := template.ParseFS(templateFS, "templates/layout.html", "templates/index.html", "templates/episode_list.html", "templates/generate.html", "templates/usage.html", "templates/listened.html")
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
@@ -158,6 +166,7 @@ func New(usersDir string, source UserConfigSource, library *business.EpisodeLibr
 	h := &Handler{
 		usersDir: usersDir, source: source, library: library, requests: requests, generator: generator, logs: logs, loc: loc,
 		index: index, episode: episode, fragment: fragment, config: config, mux: http.NewServeMux(), root: http.NewServeMux(),
+		signIn: opts.SignIn,
 	}
 	h.mux.HandleFunc("GET /{$}", h.showIndex)
 	h.mux.HandleFunc("POST /user", h.selectUser)
@@ -175,6 +184,9 @@ func New(usersDir string, source UserConfigSource, library *business.EpisodeLibr
 	h.mux.HandleFunc("POST /episodes/{id}/listened", h.setListened)
 	h.mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(static)))
 	h.root.HandleFunc("GET /healthz", h.healthz)
+	if opts.SignIn != nil {
+		h.root.HandleFunc("/auth", h.auth)
+	}
 	h.root.Handle("/", h.withAccess(h.mux))
 	slog.Info("Proxy header is honoured", "userHeader", userHeader, "demoUser", demoUserID)
 	return h, nil
@@ -182,6 +194,9 @@ func New(usersDir string, source UserConfigSource, library *business.EpisodeLibr
 
 // ServeHTTP implements http.Handler.
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if h.signIn != nil {
+		h.issueSignInCookie(w, r)
+	}
 	h.root.ServeHTTP(w, r)
 }
 

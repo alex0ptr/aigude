@@ -142,6 +142,20 @@ argument_specs:
         type: bool
         default: true
         description: Install python3-passlib and python3-bcrypt on the host, which hashing clear text passwords needs.
+      aigude_sign_in_cookie:
+        type: bool
+        default: false
+        description: >-
+          Issue and check the Sign-in Cookie. Needs aigude_proxy traefik and an aigude_sign_in_secret of at least 32
+          characters. With it on, the route has a second router for the cookie and a higher priority than the password
+          router, and the environment file carries C(AIGUDE_SIGN_IN_COOKIE=true) and C(AIGUDE_SIGN_IN_SECRET).
+      aigude_sign_in_secret:
+        type: str
+        default: ""
+        no_log: true
+        description: >-
+          Shared Secret of the Sign-in Cookie. Must be at least 32 characters when aigude_sign_in_cookie is true. It is
+          written to the environment file and to the route file; both are mode 0600.
       aigude_traefik_dynamic_dir:
         type: path
         default: /etc/traefik/dynamic

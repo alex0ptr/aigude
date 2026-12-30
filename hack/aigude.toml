@@ -14,7 +14,8 @@
 # API keys are NOT settings. GEMINI_API_KEY and FIRECRAWL_API_KEY come from
 # the environment only; putting them in this file makes the service refuse to
 # start. FIRECRAWL_API_KEY is required for the hosted Firecrawl only, see
-# firecrawl_url.
+# firecrawl_url. AIGUDE_SIGN_IN_SECRET is the shared secret of the Sign-in
+# Cookie and comes from the environment only too, see sign_in_cookie.
 
 # The one time zone in which Schedules are
 # evaluated. An IANA name.
@@ -26,13 +27,13 @@ users_dir = "users"
 # Folder for the database and the audio files of the Episodes.
 data_dir = "data"
 
-# host:port of the web interface. There is no sign-in: only expose the service
-# on a trusted network. Use "0.0.0.0:8080" to reach it from other devices.
-# Behind a proxy that sets the header X-Aigude-User (a User Id) the port must be
-# reachable only through that proxy, and the proxy must overwrite the header
-# instead of passing it on from the client (README, Configure Multiple Users and
-# Authentication). Without the header the service is open to everyone who reaches
-# it. The User with the Id demo is shown read-only.
+# host:port of the web interface. By default there is no sign-in: only expose
+# the service on a trusted network. Use "0.0.0.0:8080" to reach it from other
+# devices. Behind a proxy that sets the header X-Aigude-User (a User Id) the
+# port must be reachable only through that proxy, and the proxy must overwrite
+# the header instead of passing it on from the client (README, Configure
+# Multiple Users and Authentication). Without the header the service is open to
+# everyone who reaches it. The User with the Id demo is shown read-only.
 listen_addr = "127.0.0.1:8080"
 
 # Language (BCP-47 code) and voice used when a CastProfile sets none.
@@ -72,3 +73,11 @@ section_pause = "1s"
 # audio (ready and failed ones, also those of a User whose file is missing), and its Content counts as
 # unused again. Checked at the start and once a day. "0s" keeps Episodes for ever.
 episode_retention = "720h"
+
+# Whether the Sign-in Cookie is on. When on, a request that carries the shared
+# secret in X-Aigude-Sign-In-Secret and a known, non-demo User in X-Aigude-User
+# gets the cookie aigude_sign_in, and /auth checks it and answers with
+# X-Aigude-User. The shared secret AIGUDE_SIGN_IN_SECRET comes from the
+# environment only and must be at least 32 bytes; serve refuses to start
+# without it. When off, the variable is ignored and /auth is not served.
+sign_in_cookie = false

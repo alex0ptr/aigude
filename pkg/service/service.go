@@ -18,6 +18,7 @@ import (
 	"github.com/alex0ptr/aigude/pkg/filestore"
 	"github.com/alex0ptr/aigude/pkg/oggchapters"
 	"github.com/alex0ptr/aigude/pkg/settings"
+	"github.com/alex0ptr/aigude/pkg/signin"
 	"github.com/alex0ptr/aigude/pkg/userconfig"
 	"github.com/alex0ptr/aigude/pkg/web"
 )
@@ -47,9 +48,15 @@ type Service struct {
 	maintenanceDone <-chan struct{}
 }
 
+// Opts are the optional parts of the service.
+type Opts struct {
+	// SignInSecret is the shared secret that lets a proxy ask for the Sign-in Cookie (AIGUDE_SIGN_IN_SECRET).
+	SignInSecret string
+}
+
 // New assembles the service. It fails, without starting anything, when the time zone is unknown, the data folder
 // or the database cannot be created or migrated, or the User Config is invalid.
-func New(s settings.Settings, writer business.ScriptWriter, tts business.TTS, crawler business.Crawler, clock business.Clock, logs web.LogSource) (*Service, error) {
+func New(s settings.Settings, writer business.ScriptWriter, tts business.TTS, crawler business.Crawler, clock business.Clock, logs web.LogSource, opts Opts) (*Service, error) {
 	loc, err := time.LoadLocation(s.TimeZone)
 	if err != nil {
 		return nil, fmt.Errorf("cannot start: time zone %q: %w", s.TimeZone, err)
@@ -63,6 +70,16 @@ func New(s settings.Settings, writer business.ScriptWriter, tts business.TTS, cr
 	db, err := database.Open(s.DataDir)
 	if err != nil {
 		return nil, fmt.Errorf("cannot start: %w", err)
+	}
+
+	var signIn *web.SignIn
+	if s.SignInCookie {
+		key, err := db.SigningKey()
+		if err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("cannot start: %w", err)
+		}
+		signIn = &web.SignIn{Secret: opts.SignInSecret, Signer: signin.New(key, clock)}
 	}
 
 	slog.Debug("Loading User Config", "usersDir", s.UsersDir)
@@ -82,7 +99,7 @@ func New(s settings.Settings, writer business.ScriptWriter, tts business.TTS, cr
 	productions := business.NewProductions(producer, profiles, clock)
 	library := business.NewEpisodeLibrary(episodes, audio)
 	requests := business.NewEpisodeRequests(productions, profiles, library)
-	handler, err := web.New(s.UsersDir, store, library, requests, productions, logs, loc)
+	handler, err := web.New(s.UsersDir, store, library, requests, productions, logs, loc, web.Opts{SignIn: signIn})
 	if err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("cannot start: %w", err)

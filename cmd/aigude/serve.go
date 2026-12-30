@@ -25,6 +25,9 @@ import (
 // logLines is how many of the newest log lines the web interface can show.
 const logLines = 500
 
+// minSignInSecretBytes is the shortest shared secret that turns on the Sign-in Cookie.
+const minSignInSecretBytes = 32
+
 func newServeCommand() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "serve",
@@ -33,7 +36,8 @@ func newServeCommand() *cobra.Command {
 			"Settings precedence, lowest to highest: built-in defaults, settings file,\n" +
 			"environment variables prefixed " + settings.EnvPrefix + "_ (for example " + settings.EnvPrefix + "_LISTEN_ADDR), flags.\n" +
 			"The API keys GEMINI_API_KEY and FIRECRAWL_API_KEY are read from the environment only;\n" +
-			"FIRECRAWL_API_KEY is optional when firecrawl_url points to a Firecrawl of your own.",
+			"FIRECRAWL_API_KEY is optional when firecrawl_url points to a Firecrawl of your own.\n" +
+			"With sign_in_cookie on, AIGUDE_SIGN_IN_SECRET is required from the environment and must be at least 32 bytes.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			err := runServe(cmd)
@@ -65,6 +69,14 @@ func runServe(cmd *cobra.Command) error {
 	slog.Info("Settings loaded", "listenAddr", cfg.ListenAddr, "usersDir", cfg.UsersDir, "dataDir", cfg.DataDir)
 
 	secrets := settings.SecretsFromEnv()
+	if cfg.SignInCookie && len(secrets.SignInSecret) < minSignInSecretBytes {
+		if secrets.SignInSecret == "" {
+			return fmt.Errorf("%s is not set; sign_in_cookie is on and needs a shared secret of at least %d bytes",
+				settings.SignInSecretEnv, minSignInSecretBytes)
+		}
+		return fmt.Errorf("%s is shorter than %d bytes; sign_in_cookie is on and needs a shared secret of at least %d bytes",
+			settings.SignInSecretEnv, minSignInSecretBytes, minSignInSecretBytes)
+	}
 	if secrets.GeminiAPIKey == "" {
 		return errors.New("GEMINI_API_KEY is not set; it is read from the environment only")
 	}
@@ -85,7 +97,8 @@ func runServe(cmd *cobra.Command) error {
 	slog.Info("Crawling through Firecrawl", "url", cfg.FirecrawlURL, "authenticated", secrets.FirecrawlAPIKey != "")
 	crawler := firecrawl.NewClient(firecrawl.ClientOpts{APIKey: secrets.FirecrawlAPIKey, BaseURL: cfg.FirecrawlURL})
 
-	svc, err := service.New(cfg, scripttoml.New(gemini), tts, crawler, business.SystemClock{}, logs)
+	svc, err := service.New(cfg, scripttoml.New(gemini), tts, crawler, business.SystemClock{}, logs,
+		service.Opts{SignInSecret: secrets.SignInSecret})
 	if err != nil {
 		return err
 	}

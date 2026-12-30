@@ -41,6 +41,11 @@ aigude_proxy: none
 aigude_domain: ""
 # Sign-ins at the proxy: the name is the Id of a User, the password is given as bcrypt hash or as clear text.
 aigude_users: []
+# The Sign-in Cookie: after Basic Auth the proxy asks AI Gude for a cookie and checks it before every request, so only
+# requests without a valid cookie pay for Basic Auth. Needs aigude_proxy traefik and a Shared Secret of at least 32
+# characters. The secret is written to the route file and the environment file, both mode 0600.
+aigude_sign_in_cookie: false
+aigude_sign_in_secret: ""
 aigude_install_htpasswd_dependencies: true
 aigude_traefik_dynamic_dir: /etc/traefik/dynamic
 aigude_traefik_users_file: /etc/traefik/aigude-users
