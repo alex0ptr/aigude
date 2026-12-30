@@ -128,6 +128,8 @@ type Handler struct {
 	config *template.Template
 	// manifest is the web app manifest served to installers.
 	manifest []byte
+	// serviceWorker is the pass-through service worker served at the root path.
+	serviceWorker []byte
 	// mux routes the pages of the interface, which sit behind the check of the proxy headers.
 	mux *http.ServeMux
 	// root routes the health endpoint around that check and everything else through it.
@@ -160,10 +162,15 @@ func New(usersDir string, source UserConfigSource, library *business.EpisodeLibr
 	if err != nil {
 		return nil, fmt.Errorf("read web app manifest: %w", err)
 	}
+	serviceWorker, err := fs.ReadFile(static, "sw.js")
+	if err != nil {
+		return nil, fmt.Errorf("read service worker: %w", err)
+	}
 
 	h := &Handler{
 		usersDir: usersDir, source: source, library: library, requests: requests, generator: generator, logs: logs, loc: loc,
-		index: index, episode: episode, fragment: fragment, config: config, manifest: manifest, mux: http.NewServeMux(), root: http.NewServeMux(),
+		index: index, episode: episode, fragment: fragment, config: config, manifest: manifest, serviceWorker: serviceWorker,
+		mux: http.NewServeMux(), root: http.NewServeMux(),
 	}
 	h.mux.HandleFunc("GET /{$}", h.showIndex)
 	h.mux.HandleFunc("POST /user", h.selectUser)
@@ -172,6 +179,7 @@ func New(usersDir string, source UserConfigSource, library *business.EpisodeLibr
 	h.mux.HandleFunc("POST /cast-profiles/{id}/generate", h.generate)
 	h.mux.HandleFunc("GET /cast-profiles/{id}/generation", h.showGeneration)
 	h.mux.HandleFunc("GET /manifest.webmanifest", h.serveManifest)
+	h.mux.HandleFunc("GET /sw.js", h.serveServiceWorker)
 	h.mux.HandleFunc("GET /log", h.showLog)
 	h.mux.HandleFunc("GET /episodes", h.listEpisodes)
 	h.mux.HandleFunc("GET /episodes/{id}", h.showEpisode)
@@ -271,6 +279,12 @@ func (h *Handler) selectUser(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) serveManifest(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/manifest+json")
 	_, _ = w.Write(h.manifest)
+}
+
+// serveServiceWorker answers with the pass-through service worker, whose root path gives it the scope of the app.
+func (h *Handler) serveServiceWorker(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	_, _ = w.Write(h.serviceWorker)
 }
 
 // showLog answers the polling of the folding log with the lines after the cursor of the request, the oldest first,

@@ -58,7 +58,7 @@ func TestTheManifestDescribesTheAppAndItsIcons(t *testing.T) {
 	}, got.Icons)
 }
 
-func TestEveryPageLinksTheManifestAndHomeScreenMetas(t *testing.T) {
+func TestEveryPageLinksTheManifestHomeScreenMetasAndServiceWorkerScript(t *testing.T) {
 	h := servicetest.Start(t, twoUsers()...)
 	episode := h.AddEpisode(t, episodeOf("alex", "PWA show", h.Clock.Now()), []byte("a"))
 
@@ -79,6 +79,7 @@ func TestEveryPageLinksTheManifestAndHomeScreenMetas(t *testing.T) {
 		`name="apple-mobile-web-app-title"`,
 		`name="apple-mobile-web-app-status-bar-style"`,
 		`content="default"`,
+		`src="/static/pwa.js"`,
 	}
 	for name, page := range pages {
 		assert.Equal(t, http.StatusOK, page.Status, name)
@@ -126,10 +127,12 @@ func TestEveryIconIsServedAsPNGInItsDeclaredSize(t *testing.T) {
 	}
 }
 
-func TestManifestAndIconsAreServedInDemoModeAndForAPinnedUser(t *testing.T) {
+func TestPWAAssetsAreServedInDemoModeAndForAPinnedUser(t *testing.T) {
 	h := servicetest.Start(t, threeUsers()...)
 	paths := []string{
 		"/manifest.webmanifest",
+		"/sw.js",
+		"/static/pwa.js",
 		"/static/icons/icon-192.png",
 		"/static/icons/icon-512.png",
 		"/static/icons/icon-maskable-512.png",
@@ -143,4 +146,24 @@ func TestManifestAndIconsAreServedInDemoModeAndForAPinnedUser(t *testing.T) {
 		assert.Equal(t, plain.Status, demo.Status, "demo: %s", path)
 		assert.Equal(t, plain.Status, pinnedPage.Status, "pinned: %s", path)
 	}
+}
+
+func TestTheServiceWorkerIsServedAtTheRootAsJavaScript(t *testing.T) {
+	h := servicetest.Start(t, twoUsers()...)
+
+	page := h.Get(t, "/sw.js")
+
+	assert.Equal(t, http.StatusOK, page.Status)
+	assert.Contains(t, page.Header.Get("Content-Type"), "javascript")
+	assert.NotEmpty(t, page.Body)
+}
+
+func TestTheRegistrationScriptRegistersTheServiceWorkerAtTheRoot(t *testing.T) {
+	h := servicetest.Start(t, twoUsers()...)
+
+	page := h.Get(t, "/static/pwa.js")
+
+	assert.Equal(t, http.StatusOK, page.Status)
+	assert.Contains(t, page.Header.Get("Content-Type"), "javascript")
+	assert.Regexp(t, regexp.MustCompile(`register\(\s*"/sw\.js"\s*,\s*\{\s*scope:\s*"/"\s*\}\)`), page.Body)
 }
